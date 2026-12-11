@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3d5c">
+  <title>Kerkennah Mer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <!-- Leaflet copié dans le projet (pas de CDN) : la carte marche sans réseau -->
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ================= ÉCRAN CARTE (écran principal) ================= -->
+  <section id="ecran-carte" class="ecran actif">
+    <div id="carte"></div>
+
+    <!-- Bandeau « Où suis-je ? » : toucher pour basculer repère ↔ coordonnées -->
+    <div id="bandeau" class="bandeau">
+      <div id="bandeau-principal">Recherche du GPS…</div>
+      <div id="bandeau-secondaire"></div>
+    </div>
+
+    <!-- Panneau de navigation (Aller vers / Retour) -->
+    <div id="panneau-nav" class="cache">
+      <div id="nav-fleche">⬆</div>
+      <div class="nav-texte">
+        <div id="nav-nom">—</div>
+        <div id="nav-distance">—</div>
+        <div id="nav-cap">—</div>
+      </div>
+      <button id="nav-arreter" class="btn-petit" title="Arrêter">✕</button>
+    </div>
+
+    <button id="btn-centrer" class="btn-rond" title="Centrer sur ma position">◎</button>
+
+    <div class="actions-carte">
+      <button id="btn-marquer" class="btn-gros btn-principal">📍 Marquer</button>
+      <button id="btn-sortie" class="btn-gros btn-vert">▶ Sortie</button>
+      <button id="btn-retour" class="btn-gros btn-secondaire cache">↩ Retour</button>
+    </div>
+  </section>
+
+  <!-- ================= ÉCRAN POINTS ================= -->
+  <section id="ecran-points" class="ecran">
+    <h1>Mes points</h1>
+    <div class="filtres" id="filtres-points"></div>
+    <ul id="liste-points" class="liste"></ul>
+  </section>
+
+  <!-- ================= ÉCRAN SORTIES (trajets enregistrés) ================= -->
+  <section id="ecran-sorties" class="ecran">
+    <h1>Mes sorties</h1>
+    <p class="petit">Chaque sortie garde le chemin suivi. « Retour » ramène par le même chemin ;
+      « Refaire » permet de le suivre à nouveau dans le même sens.</p>
+    <ul id="liste-sorties" class="liste"></ul>
+  </section>
+
+  <!-- ================= ÉCRAN PLUS ================= -->
+  <section id="ecran-plus" class="ecran">
+    <h1>Carte hors ligne</h1>
+    <div class="carte-info">
+      <p id="info-carte">—</p>
+      <button id="btn-telecharger-carte" class="btn-gros btn-principal cache">⬇ Télécharger la carte pour la mer</button>
+      <p id="progres-carte" class="petit"></p>
+    </div>
+
+    <h1>Carnet de pêche</h1>
+    <div class="deux-boutons">
+      <button id="btn-releve-charfia" class="btn-gros btn-principal">Relève charfia</button>
+      <button id="btn-releve-filet" class="btn-gros btn-principal">Relève filet</button>
+    </div>
+    <ul id="liste-releves" class="liste"></ul>
+
+    <h1>Données</h1>
+    <div class="deux-boutons">
+      <button id="btn-export-csv" class="btn-gros btn-secondaire">Exporter CSV</button>
+      <button id="btn-sauvegarde" class="btn-gros btn-secondaire">Sauvegarde</button>
+    </div>
+    <button id="btn-restaurer" class="btn-gros btn-discret bloc">Restaurer une sauvegarde</button>
+    <input type="file" id="fichier-restaurer" accept=".json" hidden>
+    <p id="stats" class="petit"></p>
+    <p class="petit">Sources : images Copernicus Sentinel-2 (ESA) ; noms © contributeurs OpenStreetMap.
+      Cette application n'est pas un instrument de navigation certifié.</p>
+  </section>
+
+  <!-- ================= ONGLETS ================= -->
+  <nav id="onglets">
+    <button data-ecran="ecran-carte" class="actif">🗺️<span>Carte</span></button>
+    <button data-ecran="ecran-points">📌<span>Points</span></button>
+    <button data-ecran="ecran-sorties">🧭<span>Sorties</span></button>
+    <button data-ecran="ecran-plus">☰<span>Plus</span></button>
+  </nav>
+
+  <div id="modale" class="cache"><div class="modale-boite"><div id="modale-contenu"></div></div></div>
+  <div id="toast" class="cache"></div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

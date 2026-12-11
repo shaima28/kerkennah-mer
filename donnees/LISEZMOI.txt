@@ -1,0 +1,3 @@
+Ce dossier est rempli par les scripts du dossier preparation/ :
+- preparer_noms.py  -> noms.geojson
+- preparer_carte.py -> carte.json, fond/, profondeur/, apercu_*.png

@@ -1,0 +1,183 @@
+/* ==========================================================
+   Style pensé pour une utilisation EN BATEAU :
+   gros boutons (mains mouillées), fort contraste (plein soleil), peu de texte.
+   ========================================================== */
+
+:root {
+  --bleu-nuit: #0b3d5c;
+  --bleu: #1565c0;
+  --orange: #ef6c00;
+  --vert: #2e7d32;
+  --rouge: #c62828;
+  --gris: #e0e0e0;
+  --hauteur-onglets: 64px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 18px; color: #111; background: #fff;
+  overscroll-behavior: none;
+}
+h1 { font-size: 1.4rem; margin: 18px 16px 8px; color: var(--bleu-nuit); }
+h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
+.petit { font-size: 0.85rem; color: #555; margin: 8px 16px; }
+.cache { display: none !important; }
+
+/* ---------- Écrans ---------- */
+.ecran { display: none; position: absolute; inset: 0 0 var(--hauteur-onglets) 0; overflow-y: auto; }
+.ecran.actif { display: block; }
+
+/* ---------- Carte ---------- */
+#carte { position: absolute; inset: 0; background: #12344a; }   /* fond « mer » si aucune tuile */
+
+/* Bandeau « où suis-je » */
+.bandeau {
+  position: absolute; top: 8px; left: 8px; right: 64px; z-index: 1050;
+  background: rgba(11, 61, 92, 0.92); color: #fff;
+  padding: 6px 12px; border-radius: 10px; text-align: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,.4);
+}
+#bandeau-principal { font-size: 1.1rem; font-weight: bold; line-height: 1.25; }
+#bandeau-secondaire { font-size: 0.8rem; opacity: 0.9; }
+
+.actions-carte {
+  position: absolute; left: 8px; right: 8px; bottom: 12px; z-index: 1050;
+  display: flex; gap: 8px;
+}
+.actions-carte .btn-gros { flex: 1; padding: 10px 6px; }
+
+.btn-rond {
+  position: absolute; right: 12px; bottom: 132px; z-index: 1050;
+  width: 56px; height: 56px; border-radius: 50%;
+  border: none; background: #fff; font-size: 28px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.4);
+}
+
+/* Contrôles Leaflet : sous le bandeau en haut, au-dessus des gros boutons en bas */
+.leaflet-top { top: 64px; }
+.leaflet-bottom { bottom: 76px; }
+/* Crédits obligatoires (Copernicus, Esri, OSM) : gardés, mais en petit */
+.leaflet-control-attribution { font-size: 9px; line-height: 1.2; max-width: 75vw; background: rgba(255,255,255,.6) !important; }
+
+/* Panneau de navigation */
+#panneau-nav {
+  position: absolute; top: 76px; left: 8px; right: 64px; z-index: 1100;   /* laisse visible le bouton des couches */
+  background: #fff; border: 3px solid var(--orange); border-radius: 12px;
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
+#nav-fleche { font-size: 48px; width: 60px; text-align: center; color: var(--orange); transition: transform .3s ease-out; }
+.nav-texte { flex: 1; }
+#nav-nom { font-weight: bold; }
+#nav-distance { font-size: 1.6rem; font-weight: bold; color: var(--bleu-nuit); }
+#nav-cap { font-size: 0.85rem; color: #444; }
+
+/* Légende profondeur */
+.legende {
+  background: rgba(255,255,255,.95); padding: 6px 8px; border-radius: 8px;
+  font-size: 12px; line-height: 1.4; box-shadow: 0 1px 4px rgba(0,0,0,.4); max-width: 170px;
+}
+.legende i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 1px solid #999; }
+.legende small { display: block; margin-top: 4px; color: #a00; }
+
+/* ---------- Noms sur la carte (îles, îlots, villages…) ----------
+   Le texte est centré sur le point. Contour noir autour des lettres blanches :
+   lisible sur la mer comme sur la terre. */
+.nom-carte span {
+  position: absolute; transform: translate(-50%, -50%);
+  white-space: nowrap; color: #fff; font-weight: bold;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000;
+  pointer-events: none;
+}
+.nom-ile span { font-size: 17px; text-transform: uppercase; letter-spacing: 1px; }
+.nom-ilot span { font-size: 14px; }
+.nom-village span { font-size: 12px; font-weight: normal; color: #ffe082; }
+.nom-port span { font-size: 13px; color: #ffcc80; }
+.nom-phare span, .nom-balise span, .nom-marque span { font-size: 12px; color: #fff59d; }
+
+/* On n'affiche les petits noms qu'en zoomant (sinon tout se chevauche).
+   app.js ajoute les classes z11, z12, z13 à la carte selon le zoom. */
+.nom-ilot, .nom-village, .nom-port, .nom-phare, .nom-balise, .nom-marque { display: none; }
+.z11 .nom-ilot { display: block; }
+.z12 .nom-village, .z12 .nom-port { display: block; }
+.z13 .nom-phare, .z13 .nom-balise, .z13 .nom-marque { display: block; }
+
+/* Étiquettes des points de l'utilisateur */
+.leaflet-tooltip.etiquette-point {
+  background: rgba(255,255,255,.9); border: none; box-shadow: none;
+  font-size: 12px; font-weight: bold; padding: 1px 5px; display: none;
+}
+.leaflet-tooltip.etiquette-point::before { display: none; }
+.z13 .leaflet-tooltip.etiquette-point { display: block; }
+.z11 .leaflet-tooltip.etiquette-importante { display: block; }   /* ports, lieux nommés */
+
+.marqueur-emoji { font-size: 26px; line-height: 26px; text-align: center; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.marqueur-emoji.ancien { opacity: .45; }
+.marqueur-profondeur {
+  background: rgba(255,255,255,.9); border: 1px solid var(--bleu-nuit); border-radius: 6px;
+  font-size: 12px; font-weight: bold; text-align: center; color: var(--bleu-nuit);
+}
+
+/* ---------- Boutons ---------- */
+button { font: inherit; cursor: pointer; }
+.btn-gros {
+  min-height: 56px; padding: 10px 14px; border: none; border-radius: 12px;
+  font-size: 1.05rem; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+}
+.btn-principal { background: var(--bleu); color: #fff; }
+.btn-secondaire { background: var(--orange); color: #fff; }
+.btn-vert { background: var(--vert); color: #fff; }
+.btn-danger, .btn-rouge { background: var(--rouge); color: #fff; }
+.btn-discret { background: var(--gris); color: #111; box-shadow: none; }
+.btn-petit { min-width: 44px; min-height: 44px; border: none; border-radius: 8px; background: var(--gris); font-size: 1.1rem; }
+.btn-gros.bloc, .carte-info .btn-gros { display: block; width: calc(100% - 32px); margin: 8px 16px; }
+.deux-boutons { display: flex; gap: 8px; margin: 8px 16px; }
+.deux-boutons .btn-gros { flex: 1; }
+
+/* ---------- Listes ---------- */
+.liste { list-style: none; margin: 0; padding: 0 8px; }
+.liste li { border-bottom: 1px solid var(--gris); padding: 12px 8px; display: flex; align-items: center; gap: 10px; }
+.liste .infos { flex: 1; }
+.liste .titre { font-weight: bold; }
+.liste .sous-titre { font-size: 0.85rem; color: #555; }
+.liste .vide { color: #777; justify-content: center; text-align: center; }
+.liste .boutons-ligne { display: flex; gap: 6px; }
+.liste .boutons-ligne .btn-gros { min-height: 48px; padding: 6px 10px; font-size: 0.95rem; }
+.pastille { font-size: 1.6rem; width: 36px; text-align: center; }
+
+.filtres { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px 8px; }
+.filtres button { border: 2px solid var(--bleu); background: #fff; color: var(--bleu); border-radius: 20px; padding: 6px 12px; font-size: 0.9rem; }
+.filtres button.actif { background: var(--bleu); color: #fff; }
+
+.carte-info p { margin: 8px 16px; }
+
+/* ---------- Onglets ---------- */
+#onglets { position: fixed; left: 0; right: 0; bottom: 0; height: var(--hauteur-onglets); display: flex; background: var(--bleu-nuit); z-index: 1200; }
+#onglets button { flex: 1; border: none; background: none; color: #b0c4d4; font-size: 1.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#onglets button span { font-size: 0.8rem; }
+#onglets button.actif { color: #fff; background: rgba(255,255,255,.12); }
+
+/* ---------- Modale ---------- */
+#modale { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; }
+.modale-boite { background: #fff; width: 100%; max-height: 90vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 16px; }
+.modale-boite h2 { margin: 0 0 12px; }
+.modale-boite label { display: block; font-weight: bold; margin: 12px 0 4px; }
+.modale-boite input, .modale-boite select, .modale-boite textarea { width: 100%; font-size: 1.1rem; padding: 10px; border: 2px solid #999; border-radius: 8px; }
+.modale-boite .actions { display: flex; gap: 8px; margin-top: 16px; }
+.modale-boite .actions .btn-gros { flex: 1; }
+.modale-boite .petit { margin: 4px 0; }
+.grille-choix { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.grille-choix button { min-height: 52px; border: 2px solid var(--bleu); border-radius: 10px; background: #fff; font-size: 0.95rem; }
+.grille-choix button.actif { background: var(--bleu); color: #fff; }
+.compteur { display: flex; align-items: center; gap: 8px; }
+.compteur button { width: 64px; height: 64px; font-size: 2rem; border-radius: 12px; border: none; background: var(--gris); }
+.compteur input { text-align: center; font-size: 2rem; font-weight: bold; }
+.ligne-capture { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.ligne-capture select { flex: 2; }
+.ligne-capture input { flex: 1; }
+.coord-dm { font-family: monospace; font-size: 1rem; }
+
+/* ---------- Toast ---------- */
+#toast { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 18px; border-radius: 20px; z-index: 3000; font-size: .95rem; text-align: center; max-width: 90%; }

@@ -1,0 +1,685 @@
+// ==========================================================
+// app.js — Kerkennah Mer : application de NAVIGATION autour de Kerkennah
+// ----------------------------------------------------------
+// Priorité : savoir où l'on est en mer, par rapport à quoi, et rentrer.
+//
+//   1. Constantes et état
+//   2. Carte : fonds (hors ligne / internet), profondeur, noms, zoom
+//   3. GPS et bandeau « où suis-je ? »
+//   4. Points (marquer, profondeur, fiche)
+//   5. Navigation : vers un point ou le long d'un trajet
+//   6. Sorties : enregistrement du trajet et retour
+//   7. Écrans Points, Sorties, Plus
+//   8. Démarrage
+// ==========================================================
+
+import * as db from "./db.js";
+import * as geo from "./geo.js";
+import { $, echapper, toast, ouvrirModale, fermerModale, demanderConfirmation, vibrer, lireNombre, virgule } from "./ui.js";
+import { chargerJSON, creerFonds, creerLegende, creerCoucheNoms, telechargerCarte, carteDejaTelechargee } from "./couches.js";
+import { assemblerReperes, decrirePosition } from "./repere.js";
+import { Enregistreur } from "./trace.js";
+import { initCarnet, dessinerReleves, dessinerStats } from "./carnet.js";
+
+// ----------------------------------------------------------
+// 1. CONSTANTES ET ÉTAT
+// ----------------------------------------------------------
+
+const CENTRE_KERKENNAH = [34.72, 11.22];
+
+// Types de points. Les deux premiers servent aussi de REPÈRES dans le bandeau.
+const TYPES_POINT = {
+  port:    { label: "Port / mouillage", emoji: "⚓" },
+  repere:  { label: "Lieu nommé", emoji: "🏷️" },
+  chenal:  { label: "Chenal / passe", emoji: "🌊" },
+  danger:  { label: "Danger / haut-fond", emoji: "⚠️" },
+  charfia: { label: "Charfia", emoji: "🌴" },
+  filet:   { label: "Filet posé", emoji: "🕸️" },
+  coin:    { label: "Bon coin", emoji: "🐟" },
+  autre:   { label: "Autre", emoji: "📍" },
+};
+
+const etat = {
+  position: null,          // {lat, lon, precision, vitesse, cap, date}
+  premierFix: true,
+  meta: null,              // donnees/carte.json
+  reperesCarte: [],        // repères issus de noms.geojson
+  reperes: [],             // + points de l'utilisateur
+  affichage: "repere",     // bandeau : "repere" ou "coord"
+  nav: null,               // { nom, wps: [{lat, lon}], i, mode }
+  capBoussole: null,
+  wakeLock: null,
+  filtrePoints: "tous",
+  derniereProfondeur: 2,
+};
+const enregistreur = new Enregistreur();
+
+// ----------------------------------------------------------
+// 2. CARTE
+// ----------------------------------------------------------
+
+const carte = L.map("carte", { zoomControl: false }).setView(CENTRE_KERKENNAH, 11);
+carte.attributionControl.setPrefix(false);   // retire « Leaflet » pour gagner de la place
+const couchePoints = L.layerGroup().addTo(carte);
+const coucheProfondeursNotees = L.layerGroup();
+// Le trajet en cours, en rouge ; une sortie passée affichée, en pointillés jaunes
+const ligneTrajet = L.polyline([], { color: "#ff1744", weight: 4, opacity: 0.9 }).addTo(carte);
+const ligneSortieAffichee = L.polyline([], { color: "#ffd600", weight: 4, dashArray: "6 8" }).addTo(carte);
+const ligneNav = L.polyline([], { color: "#ef6c00", weight: 4, dashArray: "8 8" });
+
+const marqueurMoi = L.circleMarker(CENTRE_KERKENNAH, { radius: 9, color: "#fff", weight: 3, fillColor: "#1565c0", fillOpacity: 1 });
+const cerclePrecision = L.circle(CENTRE_KERKENNAH, { radius: 0, color: "#1565c0", weight: 1, fillOpacity: 0.12, interactive: false });
+
+// Étiquettes de profondeur sous le point GPS (voir V1)
+carte.createPane("paneProfondeurs").style.zIndex = 350;
+
+/** Met en place fonds, profondeur et noms selon les données disponibles. */
+async function installerCouches() {
+  etat.meta = await chargerJSON("donnees/carte.json");
+  const noms = await chargerJSON("donnees/noms.geojson");
+
+  const { fonds, profondeur, defaut } = creerFonds(etat.meta);
+  defaut.addTo(carte);
+
+  const superposees = {};
+  if (profondeur) {
+    superposees["Profondeur relative"] = profondeur;
+    const legende = creerLegende(etat.meta);
+    carte.on("overlayadd", (e) => { if (e.layer === profondeur) legende.addTo(carte); });
+    carte.on("overlayremove", (e) => { if (e.layer === profondeur) legende.remove(); });
+  }
+  if (noms) {
+    const { couche, reperes } = creerCoucheNoms(noms);
+    couche.addTo(carte);
+    superposees["Noms et côtes"] = couche;
+    etat.reperesCarte = reperes;
+  }
+  superposees["Mes points"] = couchePoints;
+  superposees["Profondeurs notées"] = coucheProfondeursNotees;
+  L.control.layers(fonds, superposees, { position: "topright" }).addTo(carte);
+  L.control.scale({ imperial: false, position: "bottomleft" }).addTo(carte);
+
+  if (etat.meta) {
+    const [o, s, e, n] = etat.meta.bounds;
+    carte.fitBounds([[s, o], [n, e]]);
+  }
+}
+
+/** Classes z11/z12/z13 sur la carte : le CSS affiche plus de noms quand on zoome. */
+function majClassesZoom() {
+  const z = carte.getZoom();
+  const el = carte.getContainer();
+  for (const seuil of [11, 12, 13]) el.classList.toggle(`z${seuil}`, z >= seuil);
+}
+carte.on("zoomend", majClassesZoom);
+majClassesZoom();
+
+// ----------------------------------------------------------
+// 3. GPS ET BANDEAU « OÙ SUIS-JE ? »
+// ----------------------------------------------------------
+
+function demarrerGPS() {
+  if (!("geolocation" in navigator)) {
+    $("#bandeau-principal").textContent = "GPS non disponible";
+    return;
+  }
+  // enableHighAccuracy : vraie puce GPS (indispensable en mer, loin des antennes)
+  navigator.geolocation.watchPosition(surPosition, surErreurGPS,
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+}
+
+async function surPosition(pos) {
+  const c = pos.coords;
+  etat.position = {
+    lat: c.latitude, lon: c.longitude, precision: c.accuracy,
+    vitesse: c.speed, cap: c.heading, date: new Date(pos.timestamp).toISOString(),
+  };
+  const ll = [c.latitude, c.longitude];
+  marqueurMoi.setLatLng(ll).addTo(carte);
+  cerclePrecision.setLatLng(ll).setRadius(c.accuracy).addTo(carte);
+  if (etat.premierFix) { carte.setView(ll, 13); etat.premierFix = false; }
+
+  majBandeau();
+  mettreAJourNavigation();
+  if (await enregistreur.ajouter(etat.position)) {
+    ligneTrajet.setLatLngs(enregistreur.points.map((p) => [p[0], p[1]]));
+    majBoutonsSortie();
+  }
+}
+
+function surErreurGPS(err) {
+  const messages = {
+    1: "GPS refusé : autorise la localisation dans Chrome",
+    2: "Position indisponible : active le GPS",
+    3: "GPS : recherche en cours…",
+  };
+  $("#bandeau-principal").textContent = messages[err.code] || "Erreur GPS";
+}
+
+/** Bandeau : repère en mots (par défaut) ou coordonnées en degrés-minutes. */
+function majBandeau() {
+  const p = etat.position;
+  if (!p) return;
+  // Ligne 2 : précision, vitesse en nœuds (1 m/s ≈ 1,94 nœud), route suivie
+  let infos = `GPS ± ${Math.round(p.precision)} m`;
+  if (p.vitesse != null && p.vitesse > 0.3) {
+    infos += ` · ${virgule(p.vitesse * 1.94384)} nœuds`;
+    if (p.cap != null) infos += ` · route ${Math.round(p.cap)}°`;
+  }
+
+  if (etat.affichage === "coord") {
+    $("#bandeau-principal").innerHTML = `<span class="coord-dm">${geo.formaterDM(p.lat, p.lon)}</span>`;
+    $("#bandeau-secondaire").textContent = infos;
+    return;
+  }
+  const description = decrirePosition(p, etat.reperes);
+  if (description) {
+    $("#bandeau-principal").textContent = description.principal;
+    $("#bandeau-secondaire").textContent = [description.port, infos].filter(Boolean).join(" · ");
+  } else {
+    $("#bandeau-principal").innerHTML = `<span class="coord-dm">${geo.formaterDM(p.lat, p.lon)}</span>`;
+    $("#bandeau-secondaire").textContent = infos;
+  }
+}
+
+$("#bandeau").addEventListener("click", () => {
+  etat.affichage = etat.affichage === "repere" ? "coord" : "repere";
+  majBandeau();
+});
+
+$("#btn-centrer").addEventListener("click", () => {
+  if (etat.position) carte.setView([etat.position.lat, etat.position.lon], Math.max(carte.getZoom(), 13));
+  else toast("Position GPS pas encore trouvée");
+});
+
+/** Garde l'écran allumé (sinon le GPS s'arrête). Utilisé pendant une sortie ou une navigation. */
+async function garderEcranAllume(oui) {
+  try {
+    if (oui && "wakeLock" in navigator && !etat.wakeLock) {
+      etat.wakeLock = await navigator.wakeLock.request("screen");
+      etat.wakeLock.addEventListener("release", () => { etat.wakeLock = null; });
+    } else if (!oui && etat.wakeLock) {
+      await etat.wakeLock.release();
+      etat.wakeLock = null;
+    }
+  } catch { /* refusé (batterie faible…) */ }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && (enregistreur.actif || etat.nav)) garderEcranAllume(true);
+});
+
+// ----------------------------------------------------------
+// 4. POINTS
+// ----------------------------------------------------------
+
+function iconePoint(p) {
+  return L.divIcon({
+    className: "marqueur-emoji" + (p.type === "filet" && p.statut === "releve" ? " ancien" : ""),
+    html: TYPES_POINT[p.type]?.emoji || "📍",
+    iconSize: [30, 30], iconAnchor: [15, 15],
+  });
+}
+
+async function dessinerPointsCarte() {
+  couchePoints.clearLayers();
+  coucheProfondeursNotees.clearLayers();
+  const points = await db.lireTout("points");
+  for (const p of points) {
+    const important = p.type === "port" || p.type === "repere";
+    L.marker([p.lat, p.lon], { icon: iconePoint(p) })
+      .bindTooltip(echapper(p.nom), {
+        permanent: true, direction: "right", offset: [12, 0],
+        className: "etiquette-point" + (important ? " etiquette-importante" : ""),
+      })
+      .on("click", () => ouvrirFichePoint(p.id))
+      .addTo(couchePoints);
+  }
+  for (const m of await db.lireTout("profondeurs")) {
+    L.marker([m.lat, m.lon], {
+      pane: "paneProfondeurs", interactive: false,
+      icon: L.divIcon({ className: "marqueur-profondeur", html: virgule(m.profondeur_m) + " m", iconSize: [48, 18], iconAnchor: [24, 9] }),
+    }).addTo(coucheProfondeursNotees);
+  }
+  // Les ports et lieux nommés de l'utilisateur deviennent des repères du bandeau
+  etat.reperes = assemblerReperes(etat.reperesCarte, points);
+  majBandeau();
+}
+
+/** Formulaire « Marquer ». emplacement = endroit choisi sur la carte (appui long), sinon le GPS. */
+function ouvrirMarquer(emplacement = null) {
+  const source = emplacement || etat.position;
+  if (!source) { toast("Position GPS pas encore trouvée"); return; }
+  let type = emplacement ? "repere" : "port";
+  const boite = ouvrirModale(`
+    <h2>${emplacement ? "Marquer cet endroit" : "Marquer ma position"}</h2>
+    <p class="petit coord-dm">${geo.formaterDM(source.lat, source.lon)}</p>
+    ${emplacement ? "" : `<button class="btn-gros btn-secondaire" id="btn-profondeur" style="width:100%">📏 Noter une profondeur ici</button>`}
+    <label>Type</label>
+    <div class="grille-choix" id="choix-type">
+      ${Object.entries(TYPES_POINT).map(([cle, t]) =>
+        `<button data-type="${cle}" class="${cle === type ? "actif" : ""}">${t.emoji} ${t.label}</button>`).join("")}
+    </div>
+    <label for="champ-nom">Nom</label>
+    <input id="champ-nom" placeholder="ex. Port de Kraten, passe nord…">
+    <label for="champ-note">Note (facultatif)</label>
+    <textarea id="champ-note" rows="2"></textarea>
+    <div class="actions">
+      <button class="btn-gros btn-discret" id="annuler">Annuler</button>
+      <button class="btn-gros btn-principal" id="valider">Enregistrer</button>
+    </div>`);
+
+  boite.querySelectorAll("#choix-type button").forEach((b) => b.addEventListener("click", () => {
+    type = b.dataset.type;
+    boite.querySelectorAll("#choix-type button").forEach((x) => x.classList.toggle("actif", x === b));
+  }));
+  boite.querySelector("#btn-profondeur")?.addEventListener("click", ouvrirProfondeur);
+  boite.querySelector("#annuler").addEventListener("click", fermerModale);
+  boite.querySelector("#valider").addEventListener("click", async () => {
+    const tous = await db.lireTout("points");
+    const nom = boite.querySelector("#champ-nom").value.trim() ||
+      `${TYPES_POINT[type].label} ${tous.filter((p) => p.type === type).length + 1}`;
+    await db.enregistrer("points", {
+      id: db.nouvelId(), type, nom,
+      note: boite.querySelector("#champ-note").value.trim(),
+      lat: source.lat, lon: source.lon,
+      precision_m: emplacement ? null : Math.round(etat.position.precision),
+      origine: emplacement ? "carte" : "gps",
+      creeLe: new Date().toISOString(),
+      statut: type === "filet" ? "pose" : null,   // filet : heure de pose = creeLe
+    });
+    fermerModale(); vibrer(); toast(`« ${nom} » enregistré`);
+    await rafraichirTout();
+  });
+}
+$("#btn-marquer").addEventListener("click", () => ouvrirMarquer());
+// Appui long : marquer un endroit vu sur la carte (ex. une passe repérée à la maison)
+carte.on("contextmenu", (e) => ouvrirMarquer({ lat: e.latlng.lat, lon: e.latlng.lng }));
+
+/** Mesure de profondeur (corde / perche) : servira à calibrer la carte de profondeur. */
+function ouvrirProfondeur() {
+  if (!etat.position) { toast("Position GPS pas encore trouvée"); return; }
+  const boite = ouvrirModale(`
+    <h2>📏 Profondeur mesurée ici</h2>
+    <p class="petit">Corde lestée ou perche. L'heure est notée (la marée change la profondeur).</p>
+    <div class="compteur">
+      <button id="moins">−</button>
+      <input id="champ-prof" type="text" inputmode="decimal" value="${virgule(etat.derniereProfondeur)}">
+      <button id="plus">+</button>
+    </div>
+    <p class="petit" style="text-align:center">mètres</p>
+    <div class="actions">
+      <button class="btn-gros btn-discret" id="annuler">Annuler</button>
+      <button class="btn-gros btn-secondaire" id="valider">Enregistrer</button>
+    </div>`);
+  const champ = boite.querySelector("#champ-prof");
+  const ajuster = (d) => { champ.value = virgule(Math.max(0, (lireNombre(champ.value) || 0) + d)); };
+  boite.querySelector("#moins").addEventListener("click", () => ajuster(-0.5));
+  boite.querySelector("#plus").addEventListener("click", () => ajuster(0.5));
+  boite.querySelector("#annuler").addEventListener("click", fermerModale);
+  boite.querySelector("#valider").addEventListener("click", async () => {
+    const valeur = lireNombre(champ.value);
+    if (valeur == null || valeur < 0 || valeur > 60) { toast("Profondeur invalide"); return; }
+    etat.derniereProfondeur = valeur;
+    await db.enregistrer("profondeurs", {
+      id: db.nouvelId(), lat: etat.position.lat, lon: etat.position.lon,
+      precision_m: Math.round(etat.position.precision), profondeur_m: valeur, date: new Date().toISOString(),
+    });
+    fermerModale(); vibrer(); toast(`${virgule(valeur)} m enregistré`);
+    await rafraichirTout();
+  });
+}
+
+/** Fiche d'un point : Aller / Modifier / Supprimer. */
+async function ouvrirFichePoint(id) {
+  const p = await db.lire("points", id);
+  if (!p) return;
+  const t = TYPES_POINT[p.type] || TYPES_POINT.autre;
+  let distance = "";
+  if (etat.position) {
+    const d = geo.distanceMetres(etat.position.lat, etat.position.lon, p.lat, p.lon);
+    const cap = geo.capDegres(etat.position.lat, etat.position.lon, p.lat, p.lon);
+    distance = `<p><b>${geo.formaterDistance(d)}</b> · cap ${Math.round(cap)}° ${geo.pointCardinal(cap)}</p>`;
+  }
+  const boite = ouvrirModale(`
+    <h2>${t.emoji} ${echapper(p.nom)}</h2>
+    <p class="petit">${t.label}<br><span class="coord-dm">${geo.formaterDM(p.lat, p.lon)}</span></p>
+    ${distance}
+    <label for="champ-nom">Nom</label>
+    <input id="champ-nom" value="${echapper(p.nom)}">
+    <label for="champ-note">Note</label>
+    <textarea id="champ-note" rows="2">${echapper(p.note)}</textarea>
+    <div class="actions">
+      <button class="btn-gros btn-secondaire" id="aller">➜ Aller</button>
+      <button class="btn-gros btn-principal" id="sauver">Enregistrer</button>
+    </div>
+    <div class="actions">
+      <button class="btn-gros btn-discret" id="fermer">Fermer</button>
+      <button class="btn-gros btn-danger" id="suppr">Supprimer</button>
+    </div>`);
+  boite.querySelector("#fermer").addEventListener("click", fermerModale);
+  boite.querySelector("#aller").addEventListener("click", () => {
+    fermerModale();
+    demarrerNavigation({ nom: p.nom, wps: [{ lat: p.lat, lon: p.lon }], mode: "point" });
+  });
+  boite.querySelector("#sauver").addEventListener("click", async () => {
+    p.nom = boite.querySelector("#champ-nom").value.trim() || p.nom;
+    p.note = boite.querySelector("#champ-note").value.trim();
+    await db.enregistrer("points", p);
+    fermerModale(); toast("Modifié");
+    await rafraichirTout();
+  });
+  boite.querySelector("#suppr").addEventListener("click", async () => {
+    if (await demanderConfirmation(`Supprimer « ${p.nom} » ?`, "Supprimer", true)) {
+      await db.supprimer("points", p.id);
+      await rafraichirTout();
+    }
+  });
+}
+
+// ----------------------------------------------------------
+// 5. NAVIGATION
+// ----------------------------------------------------------
+// Une navigation = une liste de « points de passage » (wps).
+//   - vers un point : un seul point de passage ;
+//   - le long d'un trajet (Retour / Refaire) : un point tous les ~80 m.
+// On vise le point de passage courant ; quand on s'en approche à moins de
+// 40 m, on passe au suivant. La distance affichée est la distance RESTANTE
+// le long du chemin, pas à vol d'oiseau.
+
+const SEUIL_POINT_PASSAGE_M = 40;
+
+function demarrerNavigation(nav) {
+  etat.nav = { ...nav, i: 0 };
+  // Si on est déjà en chemin, on commence au point de passage le plus proche
+  if (etat.position && nav.wps.length > 1) {
+    let meilleur = 0, dMin = Infinity;
+    nav.wps.forEach((w, k) => {
+      const d = geo.distanceMetres(etat.position.lat, etat.position.lon, w.lat, w.lon);
+      if (d < dMin) { dMin = d; meilleur = k; }
+    });
+    etat.nav.i = meilleur;
+  }
+  $("#panneau-nav").classList.remove("cache");
+  $("#nav-nom").textContent = nav.nom;
+  ligneNav.addTo(carte);
+  afficherEcran("ecran-carte");
+  activerBoussole();
+  garderEcranAllume(true);
+  dejaArrive = false;
+  mettreAJourNavigation();
+  const limites = L.latLngBounds(nav.wps.map((w) => [w.lat, w.lon]));
+  if (etat.position) limites.extend([etat.position.lat, etat.position.lon]);
+  carte.fitBounds(limites, { padding: [70, 70], maxZoom: 15 });
+}
+
+function arreterNavigation() {
+  etat.nav = null;
+  $("#panneau-nav").classList.add("cache");
+  carte.removeLayer(ligneNav);
+  if (!enregistreur.actif) garderEcranAllume(false);
+}
+$("#nav-arreter").addEventListener("click", arreterNavigation);
+
+let dejaArrive = false;
+function mettreAJourNavigation() {
+  const nav = etat.nav;
+  if (!nav) return;
+  const p = etat.position;
+  if (!p) { $("#nav-distance").textContent = "GPS…"; return; }
+  const dist = (w) => geo.distanceMetres(p.lat, p.lon, w.lat, w.lon);
+  const dernier = nav.wps.length - 1;
+
+  // Avancer au point de passage suivant si on est assez près (ou si le suivant est plus proche)
+  while (nav.i < dernier &&
+         (dist(nav.wps[nav.i]) < Math.max(SEUIL_POINT_PASSAGE_M, p.precision) ||
+          dist(nav.wps[nav.i + 1]) < dist(nav.wps[nav.i]))) {
+    nav.i++;
+  }
+  const cible = nav.wps[nav.i];
+  let restant = dist(cible);
+  for (let k = nav.i; k < dernier; k++) {
+    restant += geo.distanceMetres(nav.wps[k].lat, nav.wps[k].lon, nav.wps[k + 1].lat, nav.wps[k + 1].lon);
+  }
+  const cap = geo.capDegres(p.lat, p.lon, cible.lat, cible.lon);
+  ligneNav.setLatLngs([[p.lat, p.lon], ...nav.wps.slice(nav.i).map((w) => [w.lat, w.lon])]);
+
+  // Orientation de la flèche : boussole > route du bateau > nord en haut
+  let rotation = cap, reference = "nord en haut";
+  if (etat.capBoussole != null) { rotation = cap - etat.capBoussole; reference = "boussole"; }
+  else if (p.cap != null && p.vitesse > 1) { rotation = cap - p.cap; reference = "route du bateau"; }
+  $("#nav-fleche").style.transform = `rotate(${rotation}deg)`;
+  $("#nav-distance").textContent = geo.formaterDistance(restant);
+  $("#nav-cap").textContent = `Cap ${Math.round(cap)}° ${geo.pointCardinal(cap)} · ${reference}` +
+    (nav.wps.length > 1 ? ` · étape ${nav.i + 1}/${nav.wps.length}` : "");
+
+  const seuil = Math.max(20, p.precision);
+  if (nav.i === dernier && dist(cible) < seuil && !dejaArrive) {
+    dejaArrive = true;
+    vibrer([200, 100, 200]);
+    toast(`Arrivé : ${nav.nom}`);
+  }
+}
+
+let boussoleActive = false;
+function activerBoussole() {
+  if (boussoleActive) return;
+  boussoleActive = true;
+  // Chrome Android : orientation par rapport au nord ; alpha tourne en sens inverse
+  window.addEventListener("deviceorientationabsolute", (e) => {
+    if (e.alpha == null) return;
+    etat.capBoussole = (360 - e.alpha) % 360;
+    mettreAJourNavigation();
+  });
+}
+
+/** Suivre une sortie enregistrée : sens "retour" (vers le départ) ou "aller". */
+function suivreTrace(trace, sens) {
+  const pts = sens === "retour" ? [...trace.points].reverse() : trace.points;
+  const wps = geo.pointsDePassage(pts, 80);
+  if (wps.length < 2) { toast("Trajet trop court"); return; }
+  demarrerNavigation({
+    nom: sens === "retour" ? "↩ Retour par le même chemin" : "➜ Même chemin qu'à la sortie du " + geo.formaterDate(trace.debut),
+    wps, mode: "trace",
+  });
+}
+
+// ----------------------------------------------------------
+// 6. SORTIES (enregistrement du trajet)
+// ----------------------------------------------------------
+
+function majBoutonsSortie() {
+  const b = $("#btn-sortie");
+  if (enregistreur.actif) {
+    const km = geo.longueurTrace(enregistreur.points) / 1000;
+    b.textContent = `■ Fin (${virgule(km)} km)`;
+    b.classList.replace("btn-vert", "btn-rouge");
+  } else {
+    b.textContent = "▶ Sortie";
+    b.classList.replace("btn-rouge", "btn-vert");
+  }
+  $("#btn-retour").classList.toggle("cache", !(enregistreur.actif && enregistreur.points.length >= 2));
+}
+
+$("#btn-sortie").addEventListener("click", async () => {
+  if (!enregistreur.actif) {
+    await enregistreur.demarrer();
+    if (etat.position) await enregistreur.ajouter(etat.position);
+    ligneTrajet.setLatLngs([]);
+    garderEcranAllume(true);
+    toast("Sortie commencée : le trajet est enregistré. Garde l'app ouverte.", 4000);
+  } else {
+    if (!(await demanderConfirmation("Terminer la sortie ?", "Terminer"))) return;
+    const trace = await enregistreur.arreter();
+    if (!etat.nav) garderEcranAllume(false);
+    toast(trace ? `Sortie enregistrée : ${geo.formaterDistance(geo.longueurTrace(trace.points))}` : "Sortie trop courte, non gardée");
+    ligneTrajet.setLatLngs([]);
+    await rafraichirTout();
+  }
+  majBoutonsSortie();
+});
+
+$("#btn-retour").addEventListener("click", () => {
+  if (enregistreur.actif) suivreTrace(enregistreur.trace, "retour");
+});
+
+// ----------------------------------------------------------
+// 7. ÉCRANS POINTS, SORTIES, PLUS
+// ----------------------------------------------------------
+
+const FILTRES = { tous: "Tous", ...Object.fromEntries(Object.entries(TYPES_POINT).map(([k, t]) => [k, `${t.emoji} ${t.label}`])) };
+
+function dessinerFiltres() {
+  $("#filtres-points").innerHTML = Object.entries(FILTRES).map(([k, l]) =>
+    `<button data-f="${k}" class="${k === etat.filtrePoints ? "actif" : ""}">${l}</button>`).join("");
+  $("#filtres-points").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    etat.filtrePoints = b.dataset.f; dessinerFiltres(); dessinerListePoints();
+  }));
+}
+
+async function dessinerListePoints() {
+  let points = await db.lireTout("points");
+  if (etat.filtrePoints !== "tous") points = points.filter((p) => p.type === etat.filtrePoints);
+  const pos = etat.position;
+  if (pos) {
+    points.forEach((p) => { p._d = geo.distanceMetres(pos.lat, pos.lon, p.lat, p.lon); });
+    points.sort((a, b) => a._d - b._d);
+  } else {
+    points.sort((a, b) => b.creeLe.localeCompare(a.creeLe));
+  }
+  const ul = $("#liste-points");
+  if (!points.length) {
+    ul.innerHTML = `<li class="vide">Aucun point. Sur la carte : « Marquer », ou appui long sur un endroit.</li>`;
+    return;
+  }
+  ul.innerHTML = points.map((p) => {
+    const t = TYPES_POINT[p.type] || TYPES_POINT.autre;
+    let sous = t.label;
+    if (p._d != null) sous += ` · ${geo.formaterDistance(p._d)} ${geo.pointCardinal(geo.capDegres(pos.lat, pos.lon, p.lat, p.lon))}`;
+    if (p.type === "filet") sous += p.statut === "pose" ? " · 🟢 en mer" : " · relevé";
+    return `<li data-id="${p.id}"><span class="pastille">${t.emoji}</span>
+      <div class="infos"><div class="titre">${echapper(p.nom)}</div><div class="sous-titre">${sous}</div></div>
+      <button class="btn-gros btn-secondaire" data-aller="${p.id}">➜</button></li>`;
+  }).join("");
+  ul.querySelectorAll("li[data-id]").forEach((li) => li.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-aller]")) ouvrirFichePoint(li.dataset.id);
+  }));
+  ul.querySelectorAll("[data-aller]").forEach((b) => b.addEventListener("click", async () => {
+    const p = await db.lire("points", b.dataset.aller);
+    demarrerNavigation({ nom: p.nom, wps: [{ lat: p.lat, lon: p.lon }], mode: "point" });
+  }));
+}
+
+async function dessinerSorties() {
+  const traces = (await db.lireTout("traces"))
+    .filter((t) => t.fin)   // la sortie en cours n'apparaît pas ici
+    .sort((a, b) => b.debut.localeCompare(a.debut));
+  const ul = $("#liste-sorties");
+  if (!traces.length) {
+    ul.innerHTML = `<li class="vide">Aucune sortie enregistrée.<br>Sur la carte, appuie sur « ▶ Sortie » en partant.</li>`;
+    return;
+  }
+  ul.innerHTML = traces.map((t) => `
+    <li data-id="${t.id}">
+      <div class="infos">
+        <div class="titre">${geo.formaterDate(t.debut)} · ${geo.formaterDistance(geo.longueurTrace(t.points))}</div>
+        <div class="sous-titre">Durée ${geo.formaterDuree(t.debut, t.fin)}</div>
+        <div class="boutons-ligne">
+          <button class="btn-gros btn-discret" data-action="voir">👁 Voir</button>
+          <button class="btn-gros btn-secondaire" data-action="retour">↩ Retour</button>
+          <button class="btn-gros btn-principal" data-action="refaire">➜ Refaire</button>
+          <button class="btn-petit" data-action="suppr">🗑</button>
+        </div>
+      </div>
+    </li>`).join("");
+  ul.querySelectorAll("[data-action]").forEach((b) => b.addEventListener("click", async () => {
+    const trace = await db.lire("traces", b.closest("li").dataset.id);
+    const action = b.dataset.action;
+    if (action === "voir") {
+      ligneSortieAffichee.setLatLngs(trace.points.map((p) => [p[0], p[1]]));
+      afficherEcran("ecran-carte");
+      carte.fitBounds(ligneSortieAffichee.getBounds(), { padding: [60, 60] });
+    } else if (action === "retour" || action === "refaire") {
+      ligneSortieAffichee.setLatLngs(trace.points.map((p) => [p[0], p[1]]));
+      suivreTrace(trace, action === "retour" ? "retour" : "aller");
+    } else if (action === "suppr" && await demanderConfirmation("Supprimer cette sortie ?", "Supprimer", true)) {
+      await db.supprimer("traces", trace.id);
+      ligneSortieAffichee.setLatLngs([]);
+      await dessinerSorties();
+    }
+  }));
+}
+
+/** Section « Carte hors ligne » de l'onglet Plus. */
+function dessinerInfoCarte() {
+  const m = etat.meta;
+  const bouton = $("#btn-telecharger-carte");
+  if (!m) {
+    $("#info-carte").textContent = "La carte Kerkennah n'est pas encore préparée (voir README, preparer_carte.py). " +
+      "En attendant, la carte satellite internet est utilisée.";
+    bouton.classList.add("cache");
+    return;
+  }
+  const n = m.tuiles_fond.length + m.tuiles_profondeur.length;
+  const ok = carteDejaTelechargee(m);
+  $("#info-carte").innerHTML = `Image satellite du ${m.dates_images.join(", ")} · ${n} morceaux · ${virgule(m.taille_mo)} Mo<br>` +
+    (ok ? "✅ Déjà téléchargée sur ce téléphone : utilisable en mer." :
+      "⚠ Pas encore téléchargée : fais-le à la maison avec le wifi.");
+  bouton.classList.remove("cache");
+  bouton.textContent = ok ? "⟳ Vérifier / compléter le téléchargement" : "⬇ Télécharger la carte pour la mer";
+}
+
+$("#btn-telecharger-carte").addEventListener("click", async (e) => {
+  const bouton = e.currentTarget;
+  bouton.disabled = true;
+  const { total, erreurs } = await telechargerCarte(etat.meta, (fait, tot) => {
+    $("#progres-carte").textContent = `Téléchargement : ${Math.round((100 * fait) / tot)} % (${fait}/${tot})`;
+  });
+  bouton.disabled = false;
+  $("#progres-carte").textContent = erreurs
+    ? `${erreurs} morceaux sur ${total} n'ont pas pu être téléchargés : relance avec une meilleure connexion.`
+    : "Carte prête pour la mer ✅";
+  dessinerInfoCarte();
+});
+
+function afficherEcran(id) {
+  document.querySelectorAll(".ecran").forEach((e) => e.classList.toggle("actif", e.id === id));
+  document.querySelectorAll("#onglets button").forEach((b) => b.classList.toggle("actif", b.dataset.ecran === id));
+  if (id === "ecran-carte") carte.invalidateSize();
+  if (id === "ecran-points") dessinerListePoints();
+}
+document.querySelectorAll("#onglets button").forEach((b) => b.addEventListener("click", () => afficherEcran(b.dataset.ecran)));
+$("#modale").addEventListener("click", (e) => { if (e.target.id === "modale") fermerModale(); });
+
+async function rafraichirTout() {
+  await dessinerPointsCarte();
+  await dessinerListePoints();
+  await dessinerSorties();
+  await dessinerReleves();
+  await dessinerStats();
+}
+
+// ----------------------------------------------------------
+// 8. DÉMARRAGE
+// ----------------------------------------------------------
+
+async function demarrer() {
+  await installerCouches();
+  initCarnet({ position: () => etat.position, rafraichir: rafraichirTout });
+  dessinerFiltres();
+  // Sortie en cours avant une fermeture de l'app ? On la reprend.
+  if (await enregistreur.reprendre()) {
+    ligneTrajet.setLatLngs(enregistreur.points.map((p) => [p[0], p[1]]));
+    garderEcranAllume(true);
+    toast("Sortie en cours reprise");
+  }
+  majBoutonsSortie();
+  await rafraichirTout();
+  dessinerInfoCarte();
+  demarrerGPS();
+  db.demanderStockagePersistant();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch((e) => console.warn("Service worker :", e));
+  }
+}
+
+demarrer();
