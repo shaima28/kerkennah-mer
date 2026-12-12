@@ -20,6 +20,8 @@ import { chargerJSON, creerFonds, creerLegende, creerCoucheNoms, telechargerCart
 import { assemblerReperes, decrirePosition } from "./repere.js";
 import { Enregistreur } from "./trace.js";
 import { initCarnet, dessinerReleves, dessinerStats } from "./carnet.js";
+import { chargerGrille, grilleDisponible, profondeurA, formaterProfondeur, creerCoucheIsobathes,
+         creerLegendeMetres, creerCoucheSondes, texteProfondeurIci } from "./profondeur.js";
 
 // ----------------------------------------------------------
 // 1. CONSTANTES ET ÉTAT
@@ -105,6 +107,9 @@ const cerclePrecision = L.circle(CENTRE_KERKENNAH, { radius: 0, color: "#1565c0"
 
 // Étiquettes de profondeur sous le point GPS (voir V1)
 carte.createPane("paneProfondeurs").style.zIndex = 350;
+// Chiffres de profondeur (sondes) et étiquettes des lignes : au-dessus des lignes (400),
+// sous les points et le bateau (600)
+carte.createPane("paneSondes").style.zIndex = 450;
 
 /** Met en place fonds, profondeur et noms selon les données disponibles. */
 async function installerCouches() {
@@ -115,8 +120,21 @@ async function installerCouches() {
   defaut.addTo(carte);
 
   const superposees = {};
+  // Profondeurs EN MÈTRES (EMODnet) : lignes + chiffres, affichées par défaut
+  const metaMetres = await chargerGrille();
+  const isobathes = await chargerJSON("donnees/isobathes.geojson");
+  if (metaMetres || isobathes) {
+    const groupe = L.layerGroup();
+    if (isobathes) creerCoucheIsobathes(isobathes).addTo(groupe);
+    if (metaMetres) creerCoucheSondes(carte).addTo(groupe);
+    groupe.addTo(carte);
+    superposees["Profondeurs en mètres"] = groupe;
+    const legendeMetres = creerLegendeMetres(metaMetres).addTo(carte);
+    carte.on("overlayadd", (e) => { if (e.layer === groupe) legendeMetres.addTo(carte); });
+    carte.on("overlayremove", (e) => { if (e.layer === groupe) legendeMetres.remove(); });
+  }
   if (profondeur) {
-    superposees["Profondeur relative"] = profondeur;
+    superposees["Profondeur satellite (relative)"] = profondeur;
     const legende = creerLegende(etat.meta);
     carte.on("overlayadd", (e) => { if (e.layer === profondeur) legende.addTo(carte); });
     carte.on("overlayremove", (e) => { if (e.layer === profondeur) legende.remove(); });
@@ -201,6 +219,9 @@ function majBandeau() {
   if (!p) return;
   // Ligne 2 : précision, vitesse en nœuds (1 m/s ≈ 1,94 nœud), route suivie
   let infos = `GPS ± ${Math.round(p.precision)} m`;
+  // Profondeur sous le bateau, d'après la carte (à marée basse)
+  const fond = profondeurA(p.lat, p.lon);
+  if (fond != null) infos = `Fond ≈ ${formaterProfondeur(fond)} · ` + infos;
   if (p.vitesse != null && p.vitesse > 0.3) {
     infos += ` · ${virgule(p.vitesse * 1.94384)} nœuds`;
     if (p.cap != null) infos += ` · route ${Math.round(p.cap)}°`;
@@ -341,6 +362,10 @@ function ouvrirMarquer(emplacement = null) {
 $("#btn-marquer").addEventListener("click", () => ouvrirMarquer());
 // Appui long : marquer un endroit vu sur la carte (ex. une passe repérée à la maison)
 carte.on("contextmenu", (e) => ouvrirMarquer({ lat: e.latlng.lat, lon: e.latlng.lng }));
+// Toucher simple : profondeur et coordonnées de l'endroit touché
+carte.on("click", (e) => {
+  toast(grilleDisponible() ? texteProfondeurIci(e.latlng.lat, e.latlng.lng) : geo.formaterDM(e.latlng.lat, e.latlng.lng), 4500);
+});
 
 /** Mesure de profondeur (corde / perche) : servira à calibrer la carte de profondeur. */
 function ouvrirProfondeur() {

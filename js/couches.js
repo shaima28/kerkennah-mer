@@ -149,8 +149,12 @@ export const nombreTuiles = (meta) => urlsTuiles(meta).length;
  * Par lots de 6 (le navigateur limite les connexions simultanées).
  * Les tuiles déjà présentes sont sautées : on peut relancer après une coupure.
  */
+// Fichiers de données à garder aussi pour la mer (noms, profondeurs en mètres…)
+const FICHIERS_DONNEES = ["donnees/carte.json", "donnees/noms.geojson", "donnees/profondeurs.json",
+  "donnees/profondeurs.bin.gz", "donnees/isobathes.geojson"];
+
 export async function telechargerCarte(meta, surProgres) {
-  const urls = urlsTuiles(meta);
+  const urls = [...FICHIERS_DONNEES, ...urlsTuiles(meta)];
   const cache = await caches.open(CACHE_CARTE);
   let fait = 0, erreurs = 0;
   for (let i = 0; i < urls.length; i += 6) {
@@ -158,7 +162,8 @@ export async function telechargerCarte(meta, surProgres) {
       try {
         if (!(await cache.match(url))) {
           const r = await fetch(url, { cache: "no-store" });
-          if (r.ok) await cache.put(url, r); else erreurs++;
+          if (r.ok) await cache.put(url, r);
+          else if (!FICHIERS_DONNEES.includes(url)) erreurs++;   // fichier optionnel absent : pas grave
         }
       } catch {
         erreurs++;

@@ -119,6 +119,25 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
 .z12 .nom-village, .z12 .nom-port { display: block; }
 .z13 .nom-phare, .z13 .nom-balise, .z13 .nom-marque { display: block; }
 
+/* Profondeurs en mètres : chiffres « comme sur une carte marine » */
+.sonde span, .etiquette-isobathe span {
+  position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none;
+}
+.sonde span {
+  font-size: 13px; font-style: italic; font-weight: bold; color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000;   /* lisible sur mer sombre ET bancs clairs */
+}
+.legende-compacte .pastilles { white-space: nowrap; font-weight: bold; }
+.legende-compacte .pastilles span {
+  display: inline-block; min-width: 22px; text-align: center; margin-right: 2px;
+  border-bottom: 4px solid; font-size: 12px;
+}
+.etiquette-isobathe span {
+  font-size: 10px; color: #fff; background: rgba(11, 61, 92, .75); padding: 0 3px; border-radius: 3px;
+  display: none;
+}
+.z11 .etiquette-isobathe span { display: inline; }
+
 /* Étiquettes des points de l'utilisateur */
 .leaflet-tooltip.etiquette-point {
   background: rgba(255,255,255,.9); border: none; box-shadow: none;
