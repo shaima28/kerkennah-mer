@@ -15,7 +15,33 @@
 import * as geo from "./geo.js";
 
 const CATEGORIES_REPERE = ["ile", "ilot", "port", "phare", "repere"];
-const NOM_CATEGORIE_ARTICLE = { port: "du port de", phare: "du feu de" };
+
+/**
+ * « de » + nom, en français correct selon la façon dont le nom est écrit dans OSM :
+ *   « Île de Chergui »         → « de l'île de Chergui »
+ *   « Ilot Gremdi »            → « de l'îlot Gremdi »
+ *   « Port de Pêche El Ataya » → « du port de pêche El Ataya »
+ *   « Marina de Kraten »       → « de la marina de Kraten »
+ *   port « Sidi Youssef »      → « du port de Sidi Youssef »
+ *   feu sans nom « Feu »       → « d'un feu »
+ *   « Lazdad »                 → « de Lazdad »
+ */
+export function deNom(repere) {
+  const nom = repere.nom.trim();
+  const mot = nom.split(/\s+/)[0].toLowerCase();
+  const reste = nom.slice(nom.split(/\s+/)[0].length);
+  const minuscule = (texte) => texte.charAt(0).toLowerCase() + texte.slice(1);
+  if (["île", "ile", "îlot", "ilot"].includes(mot)) return "de l'" + mot.replace(/^i/, "î") + minuscule(reste).replace(/ pêche/i, " pêche");
+  if (mot === "port") return "du port" + reste.replace(/Pêche/, "pêche");
+  if (mot === "marina") return "de la marina" + reste;
+  if (mot === "phare") return "du phare" + reste;
+  if (["feu", "balise", "marque"].includes(mot) && reste === "") return "d'un " + mot;
+  // « de » devient « d' » devant une voyelle : « d'El Attaya », « d'Ellouza »
+  const de = (/^[aeiouyéèêàâîôûh]/i.test(nom) ? "d'" : "de ") + nom;
+  if (repere.categorie === "port") return "du port " + de;
+  if (repere.categorie === "phare") return "du feu " + de;
+  return de;
+}
 
 /**
  * Rassemble les repères : ceux de noms.geojson + les points de l'utilisateur.
@@ -64,12 +90,11 @@ export function decrirePosition(pos, reperes) {
   const { repere, mesure } = proche;
   let principal;
   if (mesure.distance < 60) {
-    principal = repere.lignes ? `Le long de la côte de ${repere.nom}` : `À ${repere.nom}`;
+    principal = repere.lignes ? `Le long de la côte ${deNom(repere)}` : `Sur place : ${repere.nom}`;
   } else {
     // Direction DEPUIS le repère VERS moi : « je suis au nord-est de Chergui »
     const cap = geo.capDegres(mesure.lat, mesure.lon, pos.lat, pos.lon);
-    const de = NOM_CATEGORIE_ARTICLE[repere.categorie] || "de";
-    principal = `${geo.formaterDistance(mesure.distance)} ${geo.directionEnMots(cap)} ${de} ${repere.nom}`;
+    principal = `${geo.formaterDistance(mesure.distance)} ${geo.directionEnMots(cap)} ${deNom(repere)}`;
   }
 
   // 2. Port le plus proche (utile pour rentrer), s'il est différent du repère principal

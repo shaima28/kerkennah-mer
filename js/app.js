@@ -16,7 +16,7 @@
 import * as db from "./db.js";
 import * as geo from "./geo.js";
 import { $, echapper, toast, ouvrirModale, fermerModale, demanderConfirmation, vibrer, lireNombre, virgule } from "./ui.js";
-import { chargerJSON, creerFonds, creerLegende, creerCoucheNoms, telechargerCarte, carteDejaTelechargee } from "./couches.js";
+import { chargerJSON, creerFonds, creerLegende, creerCoucheNoms, telechargerCarte, carteDejaTelechargee, zonesDe, nombreTuiles } from "./couches.js";
 import { assemblerReperes, decrirePosition } from "./repere.js";
 import { Enregistreur } from "./trace.js";
 import { initCarnet, dessinerReleves, dessinerStats } from "./carnet.js";
@@ -48,6 +48,7 @@ const etat = {
   affichage: "repere",     // bandeau : "repere" ou "coord"
   nav: null,               // { nom, wps: [{lat, lon}], i, mode }
   capBoussole: null,
+  suivre: true,            // la carte suit le bateau (désactivé dès qu'on fait glisser la carte)
   wakeLock: null,
   filtrePoints: "tous",
   derniereProfondeur: 2,
@@ -64,10 +65,42 @@ const couchePoints = L.layerGroup().addTo(carte);
 const coucheProfondeursNotees = L.layerGroup();
 // Le trajet en cours, en rouge ; une sortie passée affichée, en pointillés jaunes
 const ligneTrajet = L.polyline([], { color: "#ff1744", weight: 4, opacity: 0.9 }).addTo(carte);
-const ligneSortieAffichee = L.polyline([], { color: "#ffd600", weight: 4, dashArray: "6 8" }).addTo(carte);
+const ligneSortieAffichee = L.polyline([], { color: "#ffffff", weight: 4, dashArray: "6 8" }).addTo(carte);
 const ligneNav = L.polyline([], { color: "#ef6c00", weight: 4, dashArray: "8 8" });
 
-const marqueurMoi = L.circleMarker(CENTRE_KERKENNAH, { radius: 9, color: "#fff", weight: 3, fillColor: "#1565c0", fillOpacity: 1 });
+// ---- Le BATEAU ----
+// Flèche jaune à contour noir (visible sur la mer sombre comme sur les bancs clairs),
+// orientée dans la direction du bateau. Sans direction connue : un rond.
+const SVG_BATEAU = `<svg viewBox="0 0 44 44" width="44" height="44">
+  <path class="fleche" d="M22 3 L35 39 L22 31 L9 39 Z" fill="#ffeb3b" stroke="#000" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle class="rond" cx="22" cy="22" r="10" fill="#ffeb3b" stroke="#000" stroke-width="2.5"/>
+</svg>`;
+const marqueurMoi = L.marker(CENTRE_KERKENNAH, {
+  icon: L.divIcon({ className: "bateau sans-cap", html: SVG_BATEAU, iconSize: [44, 44], iconAnchor: [22, 22] }),
+  interactive: false, keyboard: false, zIndexOffset: 1000,   // toujours au-dessus des points
+});
+
+/**
+ * Direction du bateau, par ordre de fiabilité :
+ *  1. route GPS (direction réellement suivie) si le bateau avance (> ~1 nœud) ;
+ *  2. boussole du téléphone (bateau à l'arrêt) ;
+ *  3. inconnue → rond.
+ * Pourquoi la route GPS d'abord ? La boussole du téléphone est perturbée par le
+ * moteur et le métal du bateau ; la route GPS ne l'est pas.
+ */
+function capDuBateau() {
+  const p = etat.position;
+  if (p && p.cap != null && p.vitesse != null && p.vitesse > 0.5) return p.cap;
+  return etat.capBoussole;
+}
+
+function majBateau() {
+  const el = marqueurMoi.getElement();
+  if (!el) return;
+  const cap = capDuBateau();
+  el.classList.toggle("sans-cap", cap == null);
+  if (cap != null) el.querySelector("svg").style.transform = `rotate(${cap}deg)`;
+}
 const cerclePrecision = L.circle(CENTRE_KERKENNAH, { radius: 0, color: "#1565c0", weight: 1, fillOpacity: 0.12, interactive: false });
 
 // Étiquettes de profondeur sous le point GPS (voir V1)
@@ -99,9 +132,13 @@ async function installerCouches() {
   L.control.layers(fonds, superposees, { position: "topright" }).addTo(carte);
   L.control.scale({ imperial: false, position: "bottomleft" }).addTo(carte);
 
-  if (etat.meta) {
-    const [o, s, e, n] = etat.meta.bounds;
-    carte.fitBounds([[s, o], [n, e]]);
+  const zones = zonesDe(etat.meta);
+  if (zones.length) {
+    // Vue de départ : la zone détail (les îles), pas toute la zone large
+    const [o, s, e, n] = zones[zones.length - 1].bounds;
+    // Sans animation : si la 1re position GPS arrive pendant une animation,
+    // Leaflet ignorerait le zoom sur le bateau.
+    carte.fitBounds([[s, o], [n, e]], { animate: false });
   }
 }
 
@@ -137,7 +174,9 @@ async function surPosition(pos) {
   const ll = [c.latitude, c.longitude];
   marqueurMoi.setLatLng(ll).addTo(carte);
   cerclePrecision.setLatLng(ll).setRadius(c.accuracy).addTo(carte);
-  if (etat.premierFix) { carte.setView(ll, 13); etat.premierFix = false; }
+  majBateau();
+  if (etat.premierFix) { carte.setView(ll, 13, { animate: false }); etat.premierFix = false; }
+  else if (etat.suivre) carte.panTo(ll);   // la carte suit le bateau
 
   majBandeau();
   mettreAJourNavigation();
@@ -187,10 +226,18 @@ $("#bandeau").addEventListener("click", () => {
   majBandeau();
 });
 
+/** Bouton ◎ : recentre sur le bateau ET réactive le suivi automatique. */
+function majBoutonSuivre() {
+  $("#btn-centrer").classList.toggle("actif", etat.suivre);
+}
 $("#btn-centrer").addEventListener("click", () => {
+  etat.suivre = true;
+  majBoutonSuivre();
   if (etat.position) carte.setView([etat.position.lat, etat.position.lon], Math.max(carte.getZoom(), 13));
   else toast("Position GPS pas encore trouvée");
 });
+// Si on fait glisser la carte avec le doigt (pour regarder ailleurs), on arrête de suivre
+carte.on("dragstart", () => { etat.suivre = false; majBoutonSuivre(); });
 
 /** Garde l'écran allumé (sinon le GPS s'arrête). Utilisé pendant une sortie ou une navigation. */
 async function garderEcranAllume(oui) {
@@ -461,13 +508,17 @@ function mettreAJourNavigation() {
 }
 
 let boussoleActive = false;
+let derniereBoussole = 0;
 function activerBoussole() {
   if (boussoleActive) return;
   boussoleActive = true;
-  // Chrome Android : orientation par rapport au nord ; alpha tourne en sens inverse
+  // Chrome Android : orientation par rapport au nord ; alpha tourne en sens inverse.
+  // Le capteur envoie ~60 mesures/s : on n'en traite que 10/s (batterie).
   window.addEventListener("deviceorientationabsolute", (e) => {
-    if (e.alpha == null) return;
+    if (e.alpha == null || Date.now() - derniereBoussole < 100) return;
+    derniereBoussole = Date.now();
     etat.capBoussole = (360 - e.alpha) % 360;
+    majBateau();
     mettreAJourNavigation();
   });
 }
@@ -617,16 +668,21 @@ function dessinerInfoCarte() {
     $("#info-carte").textContent = "La carte Kerkennah n'est pas encore préparée (voir README, preparer_carte.py). " +
       "En attendant, la carte satellite internet est utilisée.";
     bouton.classList.add("cache");
+    $("#alerte-carte").classList.add("cache");
     return;
   }
-  const n = m.tuiles_fond.length + m.tuiles_profondeur.length;
+  const n = nombreTuiles(m);
   const ok = carteDejaTelechargee(m);
+  $("#alerte-carte").classList.toggle("cache", ok);
   $("#info-carte").innerHTML = `Image satellite du ${m.dates_images.join(", ")} · ${n} morceaux · ${virgule(m.taille_mo)} Mo<br>` +
     (ok ? "✅ Déjà téléchargée sur ce téléphone : utilisable en mer." :
       "⚠ Pas encore téléchargée : fais-le à la maison avec le wifi.");
   bouton.classList.remove("cache");
   bouton.textContent = ok ? "⟳ Vérifier / compléter le téléchargement" : "⬇ Télécharger la carte pour la mer";
 }
+
+// Bandeau d'alerte sur la carte : toucher → onglet Plus
+$("#alerte-carte").addEventListener("click", () => afficherEcran("ecran-plus"));
 
 $("#btn-telecharger-carte").addEventListener("click", async (e) => {
   const bouton = e.currentTarget;
@@ -675,6 +731,8 @@ async function demarrer() {
   majBoutonsSortie();
   await rafraichirTout();
   dessinerInfoCarte();
+  majBoutonSuivre();
+  activerBoussole();
   demarrerGPS();
   db.demanderStockagePersistant();
   if ("serviceWorker" in navigator) {

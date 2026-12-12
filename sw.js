@@ -12,7 +12,7 @@
 // IMPORTANT : à chaque modification de l'app, augmenter VERSION.
 // ==========================================================
 
-const VERSION = "v2.0.0";
+const VERSION = "v2.1.1";
 const CACHE_APP = "app-" + VERSION;
 const CACHE_CARTE = "carte-kerkennah";
 const CACHE_INTERNET = "tuiles-internet";

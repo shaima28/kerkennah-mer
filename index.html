@@ -20,8 +20,11 @@
     <!-- Bandeau « Où suis-je ? » : toucher pour basculer repère ↔ coordonnées -->
     <div id="bandeau" class="bandeau">
       <div id="bandeau-principal">Recherche du GPS…</div>
-      <div id="bandeau-secondaire"></div>
+      <div id="bandeau-secondaire">Sans réseau, la première position peut prendre 1 à 2 minutes</div>
     </div>
+
+    <!-- Alerte : la carte n'est pas encore enregistrée dans le téléphone -->
+    <div id="alerte-carte" class="cache">⚠ Carte pas encore téléchargée pour la mer — toucher ici</div>
 
     <!-- Panneau de navigation (Aller vers / Retour) -->
     <div id="panneau-nav" class="cache">
@@ -34,7 +37,7 @@
       <button id="nav-arreter" class="btn-petit" title="Arrêter">✕</button>
     </div>
 
-    <button id="btn-centrer" class="btn-rond" title="Centrer sur ma position">◎</button>
+    <button id="btn-centrer" class="btn-rond actif" title="Suivre le bateau">◎</button>
 
     <div class="actions-carte">
       <button id="btn-marquer" class="btn-gros btn-principal">📍 Marquer</button>

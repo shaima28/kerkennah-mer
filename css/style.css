@@ -49,10 +49,25 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
 .actions-carte .btn-gros { flex: 1; padding: 10px 6px; }
 
 .btn-rond {
-  position: absolute; right: 12px; bottom: 132px; z-index: 1050;
+  position: absolute; right: 12px; bottom: 150px; z-index: 1050;
   width: 56px; height: 56px; border-radius: 50%;
   border: none; background: #fff; font-size: 28px;
   box-shadow: 0 2px 6px rgba(0,0,0,.4);
+}
+
+.btn-rond.actif { background: var(--bleu); color: #fff; }   /* suivi du bateau activé */
+
+/* Le bateau : flèche orientée, ou rond si la direction est inconnue */
+.bateau svg { transition: transform .4s ease-out; filter: drop-shadow(0 0 2px #fff); }
+.bateau .rond { display: none; }
+.bateau.sans-cap .rond { display: inline; }
+.bateau.sans-cap .fleche { display: none; }
+
+/* Alerte « carte pas téléchargée » */
+#alerte-carte {
+  position: absolute; left: 8px; right: 8px; bottom: 80px; z-index: 1060;
+  background: #e65100; color: #fff; font-weight: bold; text-align: center;
+  padding: 10px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
 
 /* Contrôles Leaflet : sous le bandeau en haut, au-dessus des gros boutons en bas */

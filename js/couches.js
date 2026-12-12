@@ -36,30 +36,52 @@ function osm() {
 }
 
 /**
+ * Zones de notre carte. Depuis la version 3 de preparer_carte.py, carte.json
+ * contient deux zones : « large » (îles + 35 km, 40 m) puis « detail »
+ * (îles + 12 km, 10 m). L'ancien format (une seule zone) reste accepté.
+ */
+export function zonesDe(meta) {
+  if (!meta) return [];
+  if (meta.zones) return meta.zones;
+  return [{ nom: "unique", bounds: meta.bounds, minzoom: meta.minzoom, maxzoom: meta.maxzoom,
+    fond: meta.fond, profondeur: meta.profondeur,
+    tuiles_fond: meta.tuiles_fond, tuiles_profondeur: meta.tuiles_profondeur }];
+}
+
+/** Options Leaflet d'une zone : ne charger que dans sa zone, agrandir au-delà de son zoom max. */
+function optionsZone(z) {
+  const [o, s, e, n] = z.bounds;
+  return {
+    bounds: L.latLngBounds([s, o], [n, e]),
+    minNativeZoom: z.minzoom,   // plus dézoomé : on réduit les tuiles du zoom minimum
+    maxNativeZoom: z.maxzoom,   // plus zoomé : on agrandit celles du zoom maximum
+    maxZoom: 18,
+  };
+}
+
+/**
  * Crée les fonds de carte et la couche de profondeur.
- * @param meta  contenu de donnees/carte.json, ou null
+ * Les zones sont empilées dans l'ordre de carte.json : la zone large d'abord,
+ * la zone détail par-dessus (plus nette là où elle existe).
  * @returns { fonds: {label: couche}, profondeur: couche|null, defaut: couche }
  */
 export function creerFonds(meta) {
   const fonds = {};
   let profondeur = null;
+  const zones = zonesDe(meta);
 
-  if (meta) {
-    const [o, s, e, n] = meta.bounds;
-    const options = {
-      bounds: L.latLngBounds([s, o], [n, e]),   // aucune requête en dehors de la zone
-      minNativeZoom: meta.minzoom,              // en dessous : on réduit les tuiles du zoom 9
-      maxNativeZoom: meta.maxzoom,              // au-dessus : on agrandit celles du zoom 14
-      maxZoom: 18,
-      attribution: echapper(meta.attribution),
-    };
-    // Sous nos tuiles, l'imagerie Esri complète l'extérieur de la zone (si internet)
-    fonds["Kerkennah (hors ligne)"] = L.layerGroup([esri(), L.tileLayer(meta.fond, options)]);
-    profondeur = L.tileLayer(meta.profondeur, { ...options, attribution: "" });
+  if (zones.length) {
+    // Sous nos tuiles, l'imagerie Esri complète au-delà de la zone (seulement avec internet)
+    fonds["Kerkennah (hors ligne)"] = L.layerGroup([
+      esri(),
+      ...zones.map((z, i) => L.tileLayer(z.fond, {
+        ...optionsZone(z), attribution: i === 0 ? echapper(meta.attribution) : "",
+      })),
+    ]);
+    profondeur = L.layerGroup(zones.map((z) => L.tileLayer(z.profondeur, optionsZone(z))));
   }
   fonds["Satellite (internet)"] = esri();
   fonds["Plan (internet)"] = osm();
-
   return { fonds, profondeur, defaut: Object.values(fonds)[0] };
 }
 
@@ -110,14 +132,17 @@ export function creerCoucheNoms(geojson) {
   return { couche: groupe, reperes };
 }
 
-/** Liste des URLs de toutes nos tuiles (fond + profondeur). */
+/** Liste des URLs de toutes nos tuiles (toutes zones, fond + profondeur). */
 function urlsTuiles(meta) {
   const vers = (modele, t) => modele.replace("{z}/{x}/{y}", t);
-  return [
-    ...meta.tuiles_fond.map((t) => vers(meta.fond, t)),
-    ...meta.tuiles_profondeur.map((t) => vers(meta.profondeur, t)),
-  ];
+  return zonesDe(meta).flatMap((z) => [
+    ...z.tuiles_fond.map((t) => vers(z.fond, t)),
+    ...z.tuiles_profondeur.map((t) => vers(z.profondeur, t)),
+  ]);
 }
+
+/** Nombre total de tuiles (pour l'affichage). */
+export const nombreTuiles = (meta) => urlsTuiles(meta).length;
 
 /**
  * Télécharge TOUTES nos tuiles dans le cache du téléphone, pour la mer.
