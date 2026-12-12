@@ -719,6 +719,8 @@ async function rafraichirTout() {
 // ----------------------------------------------------------
 
 async function demarrer() {
+  // Le code s'est chargé : on désactive le filet de sécurité de index.html
+  window.__appDemarree = true;
   await installerCouches();
   initCarnet({ position: () => etat.position, rafraichir: rafraichirTout });
   dessinerFiltres();

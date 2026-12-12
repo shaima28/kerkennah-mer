@@ -12,7 +12,7 @@
 // IMPORTANT : à chaque modification de l'app, augmenter VERSION.
 // ==========================================================
 
-const VERSION = "v2.1.1";
+const VERSION = "v2.1.2";
 const CACHE_APP = "app-" + VERSION;
 const CACHE_CARTE = "carte-kerkennah";
 const CACHE_INTERNET = "tuiles-internet";
@@ -31,12 +31,18 @@ const FICHIERS_APP = [
 // Données de carte : présentes seulement si les scripts de préparation ont été lancés
 const DONNEES_OPTIONNELLES = ["./donnees/carte.json", "./donnees/noms.geojson"];
 
+// { cache: "reload" } : on télécharge VRAIMENT depuis le serveur, sans passer par le
+// cache HTTP du navigateur. Sans ça, juste après une publication, le téléphone pouvait
+// mélanger d'anciens et de nouveaux fichiers (GitHub les garde ~10 min en cache),
+// et l'app restait bloquée sur « Recherche du GPS… ».
+const fraiche = (url) => new Request(url, { cache: "reload" });
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_APP);
-    await cache.addAll(FICHIERS_APP);
+    await cache.addAll(FICHIERS_APP.map(fraiche));
     // Les données optionnelles : on essaie, sans bloquer l'installation si absentes
-    await Promise.all(DONNEES_OPTIONNELLES.map((u) => cache.add(u).catch(() => {})));
+    await Promise.all(DONNEES_OPTIONNELLES.map((u) => cache.add(fraiche(u)).catch(() => {})));
     await self.skipWaiting();
   })());
 });

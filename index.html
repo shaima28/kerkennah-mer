@@ -100,6 +100,37 @@
   <div id="modale" class="cache"><div class="modale-boite"><div id="modale-contenu"></div></div></div>
   <div id="toast" class="cache"></div>
 
+  <!-- Filet de sécurité (script simple, indépendant du reste) :
+       si le code de l'app ne démarre pas (mise à jour incomplète, fichier abîmé…),
+       on propose un bouton « Réparer » qui efface les FICHIERS de l'app gardés en
+       mémoire et les retélécharge. Les points, sorties et relèves (IndexedDB) et la
+       carte hors ligne téléchargée ne sont PAS effacés. -->
+  <script>
+    window.__appDemarree = false;
+    function proposerReparation(detail) {
+      if (window.__appDemarree || document.getElementById("btn-reparer")) return;
+      var b = document.getElementById("bandeau-principal");
+      var s = document.getElementById("bandeau-secondaire");
+      b.innerHTML = "L'application n'a pas démarré. " +
+        "<button id='btn-reparer' style='margin-top:6px;padding:10px 16px;font-size:1rem;font-weight:bold;border:none;border-radius:8px;background:#ef6c00;color:#fff'>Réparer (internet nécessaire)</button>";
+      s.textContent = detail ? "Détail : " + detail : "";
+      document.getElementById("btn-reparer").onclick = async function () {
+        this.textContent = "Réparation…";
+        try {
+          var noms = await caches.keys();
+          await Promise.all(noms.filter(function (n) { return n.indexOf("app-") === 0; })
+                               .map(function (n) { return caches.delete(n); }));
+          var regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(function (r) { return r.unregister(); }));
+        } catch (e) {}
+        location.reload();
+      };
+    }
+    // Erreur de chargement du code → réparation proposée tout de suite
+    window.addEventListener("error", function (e) { proposerReparation(e.message); });
+    // Aucune erreur visible mais rien n'a démarré au bout de 10 s → idem
+    setTimeout(function () { proposerReparation(""); }, 10000);
+  </script>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
