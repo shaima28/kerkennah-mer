@@ -61,7 +61,19 @@ const enregistreur = new Enregistreur();
 // 2. CARTE
 // ----------------------------------------------------------
 
-const carte = L.map("carte", { zoomControl: false }).setView(CENTRE_KERKENNAH, 11);
+// Rotation (extension leaflet-rotate) :
+//  - touchRotate : tourner la carte avec deux doigts ;
+//  - rotateControl : petit bouton « N » qui n'apparaît QUE si la carte est tournée,
+//    et la remet nord en haut d'un toucher ;
+//  - pitchDrag désactivé : pas d'inclinaison 3D accidentelle (inutile en mer).
+const carte = L.map("carte", {
+  zoomControl: false,
+  rotate: true,
+  touchRotate: true,
+  bearing: 0,
+  pitchDrag: false,
+  rotateControl: { closeOnZeroBearing: true, visualizePitch: false, position: "topright" },
+}).setView(CENTRE_KERKENNAH, 11);
 carte.attributionControl.setPrefix(false);   // retire « Leaflet » pour gagner de la place
 const couchePoints = L.layerGroup().addTo(carte);
 const coucheProfondeursNotees = L.layerGroup();
@@ -96,12 +108,19 @@ function capDuBateau() {
   return etat.capBoussole;
 }
 
+/**
+ * Angle (degrés) dont la carte est tournée à l'écran. Avec la carte tournée de B°,
+ * le nord n'est plus en haut mais à B° dans le sens des aiguilles d'une montre :
+ * une direction « cap » apparaît donc à l'écran à l'angle cap + B.
+ */
+const rotationCarte = () => (typeof carte.getBearing === "function" ? carte.getBearing() : 0);
+
 function majBateau() {
   const el = marqueurMoi.getElement();
   if (!el) return;
   const cap = capDuBateau();
   el.classList.toggle("sans-cap", cap == null);
-  if (cap != null) el.querySelector("svg").style.transform = `rotate(${cap}deg)`;
+  if (cap != null) el.querySelector("svg").style.transform = `rotate(${cap + rotationCarte()}deg)`;
 }
 const cerclePrecision = L.circle(CENTRE_KERKENNAH, { radius: 0, color: "#1565c0", weight: 1, fillOpacity: 0.12, interactive: false });
 
@@ -167,6 +186,8 @@ function majClassesZoom() {
   for (const seuil of [11, 12, 13]) el.classList.toggle(`z${seuil}`, z >= seuil);
 }
 carte.on("zoomend", majClassesZoom);
+// Quand la carte tourne, la flèche du bateau et celle de navigation doivent suivre
+carte.on("rotate", () => { majBateau(); mettreAJourNavigation(); });
 majClassesZoom();
 
 // ----------------------------------------------------------
@@ -516,7 +537,8 @@ function mettreAJourNavigation() {
   ligneNav.setLatLngs([[p.lat, p.lon], ...nav.wps.slice(nav.i).map((w) => [w.lat, w.lon])]);
 
   // Orientation de la flèche : boussole > route du bateau > nord en haut
-  let rotation = cap, reference = "nord en haut";
+  // Sans boussole ni route GPS : flèche orientée par rapport à la CARTE (qui peut être tournée)
+  let rotation = cap + rotationCarte(), reference = rotationCarte() ? "selon la carte" : "nord en haut";
   if (etat.capBoussole != null) { rotation = cap - etat.capBoussole; reference = "boussole"; }
   else if (p.cap != null && p.vitesse > 1) { rotation = cap - p.cap; reference = "route du bateau"; }
   $("#nav-fleche").style.transform = `rotate(${rotation}deg)`;

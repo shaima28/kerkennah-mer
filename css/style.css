@@ -70,6 +70,9 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
   padding: 10px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
 
+/* Bouton « retour au nord » (n'apparaît que si la carte est tournée) : assez grand pour le pouce */
+.leaflet-control-rotate a { width: 48px !important; height: 48px !important; line-height: 48px !important; background-size: 30px 30px !important; }
+
 /* Contrôles Leaflet : sous le bandeau en haut, au-dessus des gros boutons en bas */
 .leaflet-top { top: 64px; }
 .leaflet-bottom { bottom: 76px; }
