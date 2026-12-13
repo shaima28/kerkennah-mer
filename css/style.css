@@ -152,6 +152,17 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
 
 .marqueur-emoji { font-size: 26px; line-height: 26px; text-align: center; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
 .marqueur-emoji.ancien { opacity: .45; }
+
+/* Rochers repérés par satellite : cercle épais avec « ? » (à vérifier).
+   Rouge = probable, orange = possible. Bord noir pour rester visible sur le sable clair. */
+.rocher-candidat span {
+  display: block; width: 20px; height: 20px; border-radius: 50%;
+  border: 3px solid; box-shadow: 0 0 0 1.5px #000;
+  font: bold 13px/20px sans-serif; text-align: center; color: #fff;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+.rocher-candidat.probable span { border-color: #ff3b30; background: rgba(255, 59, 48, .35); }
+.rocher-candidat.possible span { border-color: #ff9f0a; background: rgba(255, 159, 10, .25); }
 .marqueur-profondeur {
   background: rgba(255,255,255,.9); border: 1px solid var(--bleu-nuit); border-radius: 6px;
   font-size: 12px; font-weight: bold; text-align: center; color: var(--bleu-nuit);

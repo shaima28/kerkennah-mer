@@ -19,6 +19,7 @@ import { $, echapper, toast, ouvrirModale, fermerModale, demanderConfirmation, v
 import { chargerJSON, creerFonds, creerLegende, creerCoucheNoms, telechargerCarte, carteDejaTelechargee, zonesDe, nombreTuiles } from "./couches.js";
 import { assemblerReperes, decrirePosition } from "./repere.js";
 import { Enregistreur } from "./trace.js";
+import { creerCoucheRochers, enregistrerReponse, reafficherEcartes, libelleNiveau, diametreApprox } from "./rochers.js";
 import { initCarnet, dessinerReleves, dessinerStats } from "./carnet.js";
 import { chargerGrille, grilleDisponible, profondeurA, formaterProfondeur, creerCoucheIsobathes,
          creerLegendeMetres, creerCoucheSondes, texteProfondeurIci } from "./profondeur.js";
@@ -38,6 +39,7 @@ const TYPES_POINT = {
   charfia: { label: "Charfia", emoji: "🌴" },
   filet:   { label: "Filet posé", emoji: "🕸️" },
   coin:    { label: "Bon coin", emoji: "🐟" },
+  rocher:  { label: "Rocher", emoji: "🪨" },
   autre:   { label: "Autre", emoji: "📍" },
 };
 
@@ -46,6 +48,7 @@ const etat = {
   premierFix: true,
   meta: null,              // donnees/carte.json
   reperesCarte: [],        // repères issus de noms.geojson
+  rochers: null,           // couche « Rochers à vérifier » (rochers.js), si le fichier existe
   reperes: [],             // + points de l'utilisateur
   affichage: "repere",     // bandeau : "repere" ou "coord"
   nav: null,               // { nom, wps: [{lat, lon}], i, mode }
@@ -163,6 +166,13 @@ async function installerCouches() {
     couche.addTo(carte);
     superposees["Noms et côtes"] = couche;
     etat.reperesCarte = reperes;
+  }
+  // Rochers repérés par satellite (fichier optionnel : absent = pas de couche)
+  const rochers = await chargerJSON("donnees/hjar_possibles.geojson");
+  if (rochers?.features?.length) {
+    etat.rochers = creerCoucheRochers(rochers, ouvrirFicheRocher);
+    etat.rochers.couche.addTo(carte);
+    superposees["Rochers à vérifier (satellite)"] = etat.rochers.couche;
   }
   superposees["Mes points"] = couchePoints;
   superposees["Profondeurs notées"] = coucheProfondeursNotees;
@@ -423,6 +433,61 @@ function ouvrirProfondeur() {
 }
 
 /** Fiche d'un point : Aller / Modifier / Supprimer. */
+/**
+ * Fiche d'un rocher repéré par satellite : informations + réponse du pêcheur.
+ *  « Oui » → nouveau point « Rocher » (gardé, sauvegardé, exporté comme les autres points) ;
+ *  « Non » → le candidat disparaît de la carte (réversible dans l'onglet Plus).
+ */
+function ouvrirFicheRocher(c) {
+  let distance = "";
+  if (etat.position) {
+    const d = geo.distanceMetres(etat.position.lat, etat.position.lon, c.lat, c.lon);
+    const cap = geo.capDegres(etat.position.lat, etat.position.lon, c.lat, c.lon);
+    distance = `<p><b>${geo.formaterDistance(d)}</b> · cap ${Math.round(cap)}° ${geo.pointCardinal(cap)}</p>`;
+  }
+  const fond = c.profondeur_m ? `fond ≈ ${formaterProfondeur(c.profondeur_m)}` : "";
+  const boite = ouvrirModale(`
+    <h2>🪨 ${libelleNiveau(c.niveau)}</h2>
+    <p class="petit">${fond}${fond ? " · " : ""}tache d'environ ${diametreApprox(c.surface_m2)} m<br>
+      <span class="coord-dm">${geo.formaterDM(c.lat, c.lon)}</span></p>
+    ${distance}
+    <p class="petit">Tache sombre isolée dans le sable, vue par satellite. Ce peut être un rocher…
+      ou une petite touffe d'herbier : <b>à vérifier sur place</b>.</p>
+    <div class="actions">
+      <button class="btn-gros btn-principal" id="oui">✔ Oui, c'est un rocher</button>
+      <button class="btn-gros btn-danger" id="non">✖ Non, rien ici</button>
+    </div>
+    <div class="actions">
+      <button class="btn-gros btn-discret" id="fermer">Fermer</button>
+      <button class="btn-gros btn-secondaire" id="aller">➜ Aller</button>
+    </div>`);
+  boite.querySelector("#fermer").addEventListener("click", fermerModale);
+  boite.querySelector("#aller").addEventListener("click", () => {
+    fermerModale();
+    demarrerNavigation({ nom: libelleNiveau(c.niveau), wps: [{ lat: c.lat, lon: c.lon }], mode: "point" });
+  });
+  boite.querySelector("#oui").addEventListener("click", async () => {
+    const tous = await db.lireTout("points");
+    const nom = `Rocher ${tous.filter((p) => p.type === "rocher").length + 1}`;
+    await db.enregistrer("points", {
+      id: db.nouvelId(), type: "rocher", nom,
+      note: "Repéré par satellite, confirmé sur place",
+      lat: c.lat, lon: c.lon, precision_m: c.precision_m || null,
+      origine: "satellite", creeLe: new Date().toISOString(), statut: null,
+    });
+    enregistrerReponse(c.id, "oui");
+    etat.rochers.redessiner();
+    fermerModale(); vibrer(); toast(`« ${nom} » ajouté à tes points`);
+    await rafraichirTout();
+  });
+  boite.querySelector("#non").addEventListener("click", async () => {
+    enregistrerReponse(c.id, "non");
+    etat.rochers.redessiner();
+    fermerModale(); toast("Retiré de la carte");
+    dessinerInfoRochers();
+  });
+}
+
 async function ouvrirFichePoint(id) {
   const p = await db.lire("points", id);
   if (!p) return;
@@ -728,6 +793,23 @@ function dessinerInfoCarte() {
   bouton.textContent = ok ? "⟳ Vérifier / compléter le téléchargement" : "⬇ Télécharger la carte pour la mer";
 }
 
+/** Onglet Plus : bilan des rochers repérés par satellite. */
+function dessinerInfoRochers() {
+  const bloc = $("#bloc-rochers");
+  if (!etat.rochers) { bloc.classList.add("cache"); return; }
+  bloc.classList.remove("cache");
+  const n = etat.rochers.compter();
+  $("#info-rochers").innerHTML =
+    `${n.aVerifier} à vérifier (dont ${n.probables} probables) · ${n.confirmes} confirmés · ${n.ecartes} écartés`;
+  $("#btn-reafficher-rochers").classList.toggle("cache", n.ecartes === 0);
+}
+$("#btn-reafficher-rochers").addEventListener("click", () => {
+  const n = reafficherEcartes();
+  etat.rochers?.redessiner();
+  dessinerInfoRochers();
+  toast(`${n} rocher${n > 1 ? "s" : ""} remis sur la carte`);
+});
+
 // Bandeau d'alerte sur la carte : toucher → onglet Plus
 $("#alerte-carte").addEventListener("click", () => afficherEcran("ecran-plus"));
 
@@ -759,6 +841,7 @@ async function rafraichirTout() {
   await dessinerSorties();
   await dessinerReleves();
   await dessinerStats();
+  dessinerInfoRochers();
 }
 
 // ----------------------------------------------------------

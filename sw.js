@@ -12,7 +12,7 @@
 // IMPORTANT : à chaque modification de l'app, augmenter VERSION.
 // ==========================================================
 
-const VERSION = "v3.1.0";
+const VERSION = "v3.2.0";
 const CACHE_APP = "app-" + VERSION;
 const CACHE_CARTE = "carte-kerkennah";
 const CACHE_INTERNET = "tuiles-internet";
@@ -21,7 +21,7 @@ const MAX_TUILES_INTERNET = 3000;
 const FICHIERS_APP = [
   "./", "./index.html", "./css/style.css", "./manifest.webmanifest",
   "./js/app.js", "./js/db.js", "./js/geo.js", "./js/ui.js", "./js/couches.js",
-  "./js/repere.js", "./js/trace.js", "./js/carnet.js", "./js/profondeur.js",
+  "./js/repere.js", "./js/trace.js", "./js/carnet.js", "./js/profondeur.js", "./js/rochers.js",
   "./icons/icon-192.png", "./icons/icon-512.png",
   "./vendor/leaflet/leaflet.js", "./vendor/leaflet/leaflet.css", "./vendor/leaflet-rotate/leaflet-rotate.js",
   "./vendor/leaflet/images/layers.png", "./vendor/leaflet/images/layers-2x.png",
@@ -30,7 +30,7 @@ const FICHIERS_APP = [
 ];
 // Données de carte : présentes seulement si les scripts de préparation ont été lancés
 const DONNEES_OPTIONNELLES = ["./donnees/carte.json", "./donnees/noms.geojson", "./donnees/profondeurs.json",
-  "./donnees/profondeurs.bin.gz", "./donnees/isobathes.geojson"];
+  "./donnees/profondeurs.bin.gz", "./donnees/isobathes.geojson", "./donnees/hjar_possibles.geojson"];
 
 // { cache: "reload" } : on télécharge VRAIMENT depuis le serveur, sans passer par le
 // cache HTTP du navigateur. Sans ça, juste après une publication, le téléphone pouvait

@@ -151,7 +151,7 @@ export const nombreTuiles = (meta) => urlsTuiles(meta).length;
  */
 // Fichiers de données à garder aussi pour la mer (noms, profondeurs en mètres…)
 const FICHIERS_DONNEES = ["donnees/carte.json", "donnees/noms.geojson", "donnees/profondeurs.json",
-  "donnees/profondeurs.bin.gz", "donnees/isobathes.geojson"];
+  "donnees/profondeurs.bin.gz", "donnees/isobathes.geojson", "donnees/hjar_possibles.geojson"];
 
 export async function telechargerCarte(meta, surProgres) {
   const urls = [...FICHIERS_DONNEES, ...urlsTuiles(meta)];
