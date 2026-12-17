@@ -24,6 +24,10 @@
     </div>
 
     <!-- Alerte : la carte n'est pas encore enregistrée dans le téléphone -->
+    <div id="alerte-hautfond" class="cache">
+      <div id="texte-hautfond">⚠ HAUT-FOND</div>
+      <button id="btn-ok-hautfond">OK, compris</button>
+    </div>
     <div id="alerte-carte" class="cache">⚠ Carte pas encore téléchargée pour la mer — toucher ici</div>
 
     <!-- Panneau de navigation (Aller vers / Retour) -->
@@ -69,6 +73,15 @@
       <button id="btn-telecharger-carte" class="btn-gros btn-principal cache">⬇ Télécharger la carte pour la mer</button>
       <p id="progres-carte" class="petit"></p>
     </div>
+
+    <h1>⚠ Alerte haut-fond</h1>
+    <label class="ligne-case"><input type="checkbox" id="case-alerte"> Sonner si le fond est peu profond</label>
+    <label for="champ-seuil-alerte">Profondeur d'alerte (m)</label>
+    <input id="champ-seuil-alerte" inputmode="decimal" class="champ-court">
+    <p id="info-alerte" class="petit"></p>
+    <button id="btn-tester-alerte" class="btn-gros btn-secondaire bloc">🔊 Tester le son</button>
+    <p class="petit">Marche sans internet, mais l'app doit rester ouverte, écran allumé.
+      Profondeurs de cartes marines (marée basse, mailles de ~115 m) : une aide, pas une garantie.</p>
 
     <div id="bloc-rochers" class="cache">
       <h1>🪨 Rochers repérés par satellite</h1>

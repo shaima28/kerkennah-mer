@@ -19,9 +19,10 @@ import { $, echapper, toast, ouvrirModale, fermerModale, demanderConfirmation, v
 import { chargerJSON, creerFonds, creerLegende, creerCoucheNoms, telechargerCarte, carteDejaTelechargee, zonesDe, nombreTuiles } from "./couches.js";
 import { assemblerReperes, decrirePosition } from "./repere.js";
 import { Enregistreur } from "./trace.js";
+import { creerAlerteHautFond, lireReglage, ecrireReglage, preparerSon, sonner } from "./alerte.js";
 import { creerCoucheRochers, enregistrerReponse, reafficherEcartes, libelleNiveau, diametreApprox } from "./rochers.js";
 import { initCarnet, dessinerReleves, dessinerStats } from "./carnet.js";
-import { chargerGrille, grilleDisponible, profondeurA, formaterProfondeur, creerCoucheIsobathes,
+import { chargerGrille, grilleDisponible, profondeurA, auBordDeLEau, formaterProfondeur, creerCoucheIsobathes,
          creerLegendeMetres, creerCoucheSondes, texteProfondeurIci } from "./profondeur.js";
 
 // ----------------------------------------------------------
@@ -214,6 +215,49 @@ function demarrerGPS() {
     { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
 }
 
+// ----------------------------------------------------------
+// ALERTE HAUT-FOND (alerte.js) : bandeau rouge + bips + vibrations
+// ----------------------------------------------------------
+const alerteHautFond = creerAlerteHautFond({
+  profondeurA, auBordDeLEau,
+  afficher: (texte) => {
+    $("#alerte-hautfond").classList.toggle("cache", !texte);
+    if (texte) {
+      $("#texte-hautfond").textContent = texte;
+      garderEcranAllume(true);   // l'écran ne doit pas s'éteindre pendant l'alerte
+    }
+  },
+});
+$("#btn-ok-hautfond").addEventListener("click", () => alerteHautFond.acquitter());
+// Le son n'est autorisé qu'après un toucher : chaque toucher « déverrouille » le son
+document.addEventListener("pointerdown", preparerSon, { passive: true });
+
+/** Onglet Plus : réglages de l'alerte (activée, seuil, test du son). */
+function dessinerReglageAlerte() {
+  const r = lireReglage();
+  $("#case-alerte").checked = r.active;
+  $("#champ-seuil-alerte").value = virgule(r.seuil);
+  $("#info-alerte").textContent = grilleDisponible()
+    ? (r.active ? `Le téléphone sonne si le fond est ≤ ${virgule(r.seuil)} m.` : "Alerte désactivée.")
+    : "Profondeurs pas encore préparées : alerte impossible pour l'instant.";
+}
+$("#case-alerte").addEventListener("change", (e) => {
+  ecrireReglage({ ...lireReglage(), active: e.target.checked });
+  dessinerReglageAlerte();
+  if (etat.position && grilleDisponible()) alerteHautFond.verifier(etat.position.lat, etat.position.lon, etat.position.precision);
+});
+$("#champ-seuil-alerte").addEventListener("change", (e) => {
+  const v = lireNombre(e.target.value);
+  if (v == null || v < 0.3 || v > 20) { toast("Seuil entre 0,3 et 20 m"); dessinerReglageAlerte(); return; }
+  ecrireReglage({ ...lireReglage(), seuil: Math.round(v * 10) / 10 });
+  dessinerReglageAlerte();
+  toast(`Alerte à ${virgule(lireReglage().seuil)} m`);
+});
+$("#btn-tester-alerte").addEventListener("click", () => {
+  sonner();
+  toast("Si tu n'entends rien : monte le volume des médias (pas celui de la sonnerie)", 5000);
+});
+
 async function surPosition(pos) {
   const c = pos.coords;
   etat.position = {
@@ -229,6 +273,7 @@ async function surPosition(pos) {
 
   majBandeau();
   mettreAJourNavigation();
+  if (grilleDisponible()) alerteHautFond.verifier(c.latitude, c.longitude, c.accuracy);
   if (await enregistreur.ajouter(etat.position)) {
     ligneTrajet.setLatLngs(enregistreur.points.map((p) => [p[0], p[1]]));
     majBoutonsSortie();
@@ -863,6 +908,7 @@ async function demarrer() {
   majBoutonsSortie();
   await rafraichirTout();
   dessinerInfoCarte();
+  dessinerReglageAlerte();
   majBoutonSuivre();
   activerBoussole();
   demarrerGPS();

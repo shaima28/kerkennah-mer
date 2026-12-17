@@ -70,6 +70,23 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
   padding: 10px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
 
+/* Alerte haut-fond : bandeau rouge clignotant, au-dessus de tout le reste de la carte */
+#alerte-hautfond {
+  position: absolute; left: 8px; right: 8px; top: 40%; z-index: 1200;
+  background: #d50000; color: #fff; text-align: center; border-radius: 14px;
+  padding: 16px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.6);
+  animation: clignote 1s step-start infinite;
+}
+#texte-hautfond { font-size: 22px; font-weight: bold; margin-bottom: 12px; }
+#btn-ok-hautfond {
+  font-size: 20px; font-weight: bold; padding: 12px 28px; border: 0; border-radius: 10px;
+  background: #fff; color: #d50000;
+}
+@keyframes clignote { 50% { background: #8b0000; } }
+.ligne-case { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 8px 0; }
+.ligne-case input { width: 26px; height: 26px; }
+.champ-court { max-width: 120px; }
+
 /* Bouton « retour au nord » (n'apparaît que si la carte est tournée) : assez grand pour le pouce */
 .leaflet-control-rotate a { width: 48px !important; height: 48px !important; line-height: 48px !important; background-size: 30px 30px !important; }
 

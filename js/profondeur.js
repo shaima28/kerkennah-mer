@@ -74,6 +74,22 @@ export function profondeurA(lat, lon) {
   return poids > 0.25 ? somme / poids / 10 : null;
 }
 
+/**
+ * Vrai si le point est AU BORD DE L'EAU : parmi les 4 points de grille voisins, il y a
+ * au moins un point « eau ». Sert à l'alerte haut-fond : là où profondeurA() ne donne
+ * pas de chiffre (côte, zone qui découvre à marée basse), il y a très peu d'eau.
+ * Faux en pleine terre (port, maison) et hors de la grille.
+ */
+export function auBordDeLEau(lat, lon) {
+  if (!grille) return false;
+  const { o, n, largeur, hauteur, res, dm } = grille;
+  const x = (lon - o) / res - 0.5, y = (n - lat) / res - 0.5;
+  if (x < 0 || y < 0 || x > largeur - 1 || y > hauteur - 1) return false;
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  const x1 = Math.min(x0 + 1, largeur - 1), y1 = Math.min(y0 + 1, hauteur - 1);
+  return [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].some(([xx, yy]) => dm[yy * largeur + xx] > 0);
+}
+
 /** « 3,4 m » sous 10 m, « 27 m » au-delà (la précision au décimètre n'a pas de sens en profondeur). */
 export function formaterProfondeur(m) {
   return (m < 10 ? virgule(m, 1) : String(Math.round(m))) + " m";
