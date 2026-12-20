@@ -19,9 +19,11 @@ import { $, echapper, toast, ouvrirModale, fermerModale, demanderConfirmation, v
 import { chargerJSON, creerFonds, creerLegende, creerCoucheNoms, telechargerCarte, carteDejaTelechargee, zonesDe, nombreTuiles } from "./couches.js";
 import { assemblerReperes, decrirePosition } from "./repere.js";
 import { Enregistreur } from "./trace.js";
+import { initMeteo, dessinerMeteo, majMeteoAuto, resumeMaintenant, dangerProche } from "./ecran-meteo.js";
+import { demarrerTheme, appliquerTheme, lireChoixTheme, ecrireChoixTheme } from "./theme.js";
 import { creerAlerteHautFond, lireReglage, ecrireReglage, preparerSon, sonner } from "./alerte.js";
 import { creerCoucheRochers, enregistrerReponse, reafficherEcartes, libelleNiveau, diametreApprox } from "./rochers.js";
-import { initCarnet, dessinerReleves, dessinerStats } from "./carnet.js";
+import { initCarnet, dessinerReleves, dessinerStats, etatSauvegarde, sauvegarder } from "./carnet.js";
 import { chargerGrille, grilleDisponible, profondeurA, auBordDeLEau, formaterProfondeur, creerCoucheIsobathes,
          creerLegendeMetres, creerCoucheSondes, texteProfondeurIci } from "./profondeur.js";
 
@@ -182,8 +184,10 @@ async function installerCouches() {
 
   const zones = zonesDe(etat.meta);
   if (zones.length) {
-    // Vue de départ : la zone détail (les îles), pas toute la zone large
-    const [o, s, e, n] = zones[zones.length - 1].bounds;
+    // Vue de départ : la zone détail de Kerkennah (pas toute la zone large, ni Lampedusa).
+    // On la cherche par son nom : avec les zones de Lampedusa et Linosa, elle n'est plus la dernière.
+    const zoneDepart = zones.find((z) => z.nom === "detail") || zones[zones.length - 1];
+    const [o, s, e, n] = zoneDepart.bounds;
     // Sans animation : si la 1re position GPS arrive pendant une animation,
     // Leaflet ignorerait le zoom sur le bateau.
     carte.fitBounds([[s, o], [n, e]], { animate: false });
@@ -874,6 +878,7 @@ $("#btn-telecharger-carte").addEventListener("click", async (e) => {
 function afficherEcran(id) {
   document.querySelectorAll(".ecran").forEach((e) => e.classList.toggle("actif", e.id === id));
   document.querySelectorAll("#onglets button").forEach((b) => b.classList.toggle("actif", b.dataset.ecran === id));
+  if (id === "ecran-meteo") { dessinerMeteo(); majMeteoAuto(); }
   if (id === "ecran-carte") carte.invalidateSize();
   if (id === "ecran-points") dessinerListePoints();
 }
@@ -887,16 +892,146 @@ async function rafraichirTout() {
   await dessinerReleves();
   await dessinerStats();
   dessinerInfoRochers();
+  await dessinerSecurite();
+}
+
+// ----------------------------------------------------------
+// SÉCURITÉ DES DONNÉES : protection contre l'effacement + rappel de sauvegarde
+// ----------------------------------------------------------
+// Les points ne sont QUE dans ce téléphone (pas de serveur). Deux risques :
+//  1. le téléphone efface les données de l'app quand il manque de place, sauf si elles
+//     sont « protégées » (navigator.storage.persist). Chrome accorde cette protection
+//     surtout aux apps INSTALLÉES sur l'écran d'accueil, et peut la refuser sans rien dire :
+//     on affiche donc le résultat, pour que le pêcheur sache s'il est protégé ;
+//  2. téléphone perdu, cassé ou vidé : seule une sauvegarde (fichier) permet de tout récupérer.
+
+const RAPPEL_NOUVEAUTES = 5;          // rappel dès 5 nouveautés non sauvegardées…
+const RAPPEL_JOURS = 7;               // …ou dès la 1re nouveauté si la dernière sauvegarde a plus de 7 jours
+const CLE_DERNIER_RAPPEL = "rappelSauvegardeLe";
+
+async function protectionAccordee() {
+  try {
+    if (!navigator.storage?.persisted) return null;   // navigateur trop ancien : on ne sait pas
+    return (await navigator.storage.persisted()) || (await db.demanderStockagePersistant());
+  } catch {
+    return null;
+  }
+}
+
+function depuisQuand(iso) {
+  if (!iso) return "jamais";
+  const jours = Math.floor((Date.now() - new Date(iso)) / 86400000);
+  return jours === 0 ? "aujourd'hui" : jours === 1 ? "hier" : `il y a ${jours} jours`;
+}
+
+function detailNouveautes(n) {
+  const morceaux = [];
+  if (n.points) morceaux.push(`${n.points} point${n.points > 1 ? "s" : ""}`);
+  if (n.sorties) morceaux.push(`${n.sorties} sortie${n.sorties > 1 ? "s" : ""}`);
+  if (n.releves) morceaux.push(`${n.releves} relève${n.releves > 1 ? "s" : ""}`);
+  return morceaux.join(", ");
+}
+
+/** Onglet Plus : protection + état de la sauvegarde. */
+async function dessinerSecurite() {
+  const protege = await protectionAccordee();
+  $("#info-protection").innerHTML = protege === true
+    ? "✅ <b>Données protégées</b> : le téléphone ne les effacera pas tout seul."
+    : protege === false
+      ? "⚠️ <b>Données NON protégées</b> : si le téléphone manque de place, il peut les effacer. "
+        + "Installe l'app sur l'écran d'accueil (menu ⋮ de Chrome → « Installer l'application » ou "
+        + "« Ajouter à l'écran d'accueil »), puis ouvre-la toujours depuis cette icône."
+      : "Protection des données : inconnue sur ce téléphone.";
+  const n = await etatSauvegarde();
+  $("#info-sauvegarde").innerHTML = `Dernière sauvegarde : <b>${depuisQuand(n.derniere)}</b>`
+    + (n.total ? ` · <b>${n.total}</b> nouveauté${n.total > 1 ? "s" : ""} non sauvegardée${n.total > 1 ? "s" : ""} (${detailNouveautes(n)})`
+               : n.derniere ? " · tout est sauvegardé" : " · rien à sauvegarder pour l'instant");
+}
+
+$("#btn-sauvegarde-haut").addEventListener("click", () => sauvegarder());
+
+/** Au démarrage : rappel (au plus une fois par jour) s'il y a des choses à sauvegarder. */
+async function rappelerSauvegarde() {
+  if (enregistreur.actif) return;                         // pas pendant une sortie
+  const n = await etatSauvegarde();
+  if (!n.total) return;
+  const vieille = !n.derniere || Date.now() - new Date(n.derniere) > RAPPEL_JOURS * 86400000;
+  if (n.total < RAPPEL_NOUVEAUTES && !vieille) return;
+  let dernierRappel = null;
+  try { dernierRappel = localStorage.getItem(CLE_DERNIER_RAPPEL); } catch { /* rien */ }
+  if (dernierRappel && Date.now() - new Date(dernierRappel) < 86400000) return;
+  try { localStorage.setItem(CLE_DERNIER_RAPPEL, new Date().toISOString()); } catch { /* rien */ }
+
+  const boite = ouvrirModale(`
+    <h2>💾 Pense à sauvegarder</h2>
+    <p><b>${detailNouveautes(n)}</b> ne ${n.total > 1 ? "sont" : "est"} pas encore dans une sauvegarde
+      (dernière sauvegarde : ${depuisQuand(n.derniere)}).</p>
+    <p class="petit">Tes points ne sont que dans ce téléphone. S'il est perdu, cassé ou vidé,
+      seule une sauvegarde permet de les récupérer. Envoie-toi le fichier sur WhatsApp ou Drive.</p>
+    <div class="actions">
+      <button class="btn-gros btn-discret" id="plus-tard">Plus tard</button>
+      <button class="btn-gros btn-principal" id="sauver">💾 Sauvegarder</button>
+    </div>`);
+  boite.querySelector("#plus-tard").addEventListener("click", fermerModale);
+  boite.querySelector("#sauver").addEventListener("click", async () => {
+    fermerModale();
+    await sauvegarder();
+  });
 }
 
 // ----------------------------------------------------------
 // 8. DÉMARRAGE
 // ----------------------------------------------------------
 
+// ----------------------------------------------------------
+// MÉTÉO PÊCHE (meteo.js + ecran-meteo.js) : pastille sur la carte + alerte de danger proche
+// ----------------------------------------------------------
+const positionSimple = () => (etat.position ? { lat: etat.position.lat, lon: etat.position.lon } : null);
+const CLE_ALERTE_METEO = "alerteMeteoVue";
+
+/** Pastille en haut à gauche de la carte : couleur de l'avis + vent et vagues de l'heure. */
+function majPuceMeteo() {
+  const r = resumeMaintenant();
+  const puce = $("#puce-meteo");
+  puce.classList.toggle("cache", !r);
+  if (r) puce.innerHTML = `<span class="point ${r.niveau}"></span>${r.texte}`;
+}
+$("#puce-meteo").addEventListener("click", () => afficherEcran("ecran-meteo"));
+
+/** Danger (rouge) annoncé dans les 3 h alors que c'est encore maniable : on prévient UNE fois. */
+function verifierDangerMeteo() {
+  const d = dangerProche();
+  if (!d) return;
+  let deja = null;
+  try { deja = localStorage.getItem(CLE_ALERTE_METEO); } catch { /* rien */ }
+  if (deja === d.cle) return;
+  try { localStorage.setItem(CLE_ALERTE_METEO, d.cle); } catch { /* rien */ }
+  vibrer([300, 150, 300]);
+  toast(`⚠ Météo : ${d.texte}`, 9000);
+}
+
+/** Plus → Affichage : Auto / Clair / Sombre. */
+function majChoixTheme() {
+  const choix = lireChoixTheme();
+  document.querySelectorAll("#choix-theme button").forEach((b) => b.classList.toggle("actif", b.dataset.themeChoix === choix));
+}
+document.querySelectorAll("#choix-theme button").forEach((b) => b.addEventListener("click", () => {
+  ecrireChoixTheme(b.dataset.themeChoix);
+  appliquerTheme(positionSimple());
+  majChoixTheme();
+}));
+
 async function demarrer() {
   // Le code s'est chargé : on désactive le filet de sécurité de index.html
   window.__appDemarree = true;
+  demarrerTheme(positionSimple);
+  majChoixTheme();
   await installerCouches();
+  initMeteo({
+    position: positionSimple,
+    centreCarte: () => { const c = carte.getCenter(); return { lat: c.lat, lon: c.lng }; },
+    surMiseAJour: () => { majPuceMeteo(); verifierDangerMeteo(); },
+  });
   initCarnet({ position: () => etat.position, rafraichir: rafraichirTout });
   dessinerFiltres();
   // Sortie en cours avant une fermeture de l'app ? On la reprend.
@@ -912,7 +1047,13 @@ async function demarrer() {
   majBoutonSuivre();
   activerBoussole();
   demarrerGPS();
-  db.demanderStockagePersistant();
+  await dessinerSecurite();   // demande aussi la protection des données au téléphone
+  setTimeout(rappelerSauvegarde, 4000);   // après l'affichage de la carte et la 1re position
+  // Météo : pastille tout de suite (prévision gardée), mise à jour si internet,
+  // puis contrôle toutes les 10 minutes (heure qui avance, bateau qui bouge)
+  majPuceMeteo();
+  setTimeout(majMeteoAuto, 3000);
+  setInterval(() => { majPuceMeteo(); verifierDangerMeteo(); majMeteoAuto(); }, 10 * 60 * 1000);
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch((e) => console.warn("Service worker :", e));
   }

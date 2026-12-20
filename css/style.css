@@ -1,61 +1,153 @@
 /* ==========================================================
-   Style pensé pour une utilisation EN BATEAU :
+   Kerkennah Mer — style « moderne marin », pensé pour le BATEAU :
    gros boutons (mains mouillées), fort contraste (plein soleil), peu de texte.
+
+   Toutes les couleurs passent par des VARIABLES : le thème clair (jour) et le
+   thème sombre (nuit) ne changent que ces variables (theme.js choisit le thème).
    ========================================================== */
 
-:root {
-  --bleu-nuit: #0b3d5c;
-  --bleu: #1565c0;
-  --orange: #ef6c00;
-  --vert: #2e7d32;
-  --rouge: #c62828;
-  --gris: #e0e0e0;
-  --hauteur-onglets: 64px;
+:root, [data-theme="clair"] {
+  --fond: #eef3f7;            /* fond des écrans */
+  --surface: #ffffff;         /* cartes, fenêtres */
+  --surface-2: #f3f6f9;       /* zones secondaires dans une carte */
+  --texte: #0f1d2b;
+  --texte-doux: #586a7c;
+  --ligne: #dde5ec;
+  --primaire: #0a6ebd;        /* bleu mer */
+  --primaire-doux: #e1effa;
+  --profond: #0a4f7a;         /* bleu nuit : en-têtes */
+  --vert: #18934a;
+  --vert-doux: #e3f5ea;
+  --orange: #e8780c;
+  --orange-doux: #fff1e0;
+  --rouge: #d93036;
+  --rouge-doux: #fde8e8;
+  --ombre: 0 1px 2px rgba(15, 29, 43, .06), 0 4px 14px rgba(15, 29, 43, .08);
+  --ombre-forte: 0 6px 24px rgba(15, 29, 43, .22);
+  --verre: rgba(9, 38, 58, .82);   /* bandeaux posés sur la carte (toujours foncés : lisibles sur l'image) */
+  --sur-couleur: #ffffff;          /* texte posé sur un bouton coloré */
+  color-scheme: light;
 }
 
-* { box-sizing: border-box; }
+[data-theme="sombre"] {
+  --fond: #0b1520;
+  --surface: #132131;
+  --surface-2: #1a2c3f;
+  --texte: #e7eef5;
+  --texte-doux: #94a6b8;
+  --ligne: #22374b;
+  --primaire: #4aa8ff;
+  --primaire-doux: #16324d;
+  --profond: #9fd0ff;
+  --vert: #3ccf7a;
+  --vert-doux: #123726;
+  --orange: #ffa94d;
+  --orange-doux: #3a2914;
+  --rouge: #ff6b6b;
+  --rouge-doux: #3d1b1e;
+  --ombre: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .35);
+  --ombre-forte: 0 6px 24px rgba(0, 0, 0, .55);
+  --verre: rgba(8, 18, 28, .86);
+  --sur-couleur: #06182a;          /* couleurs vives en thème sombre : texte FONCÉ, plus lisible */
+  color-scheme: dark;
+}
+
+:root {
+  --hauteur-onglets: 68px;
+  --rayon: 18px;
+  --rayon-petit: 12px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0; height: 100%;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 18px; color: #111; background: #fff;
+  font-size: 18px; color: var(--texte); background: var(--fond);
   overscroll-behavior: none;
 }
-h1 { font-size: 1.4rem; margin: 18px 16px 8px; color: var(--bleu-nuit); }
-h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
-.petit { font-size: 0.85rem; color: #555; margin: 8px 16px; }
+h1 { font-size: 1.45rem; margin: 0; color: var(--texte); letter-spacing: -.01em; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; color: var(--texte); }
+.petit { font-size: 0.85rem; color: var(--texte-doux); margin: 8px 0; line-height: 1.4; }
 .cache { display: none !important; }
+.ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* ---------- Écrans ---------- */
-.ecran { display: none; position: absolute; inset: 0 0 var(--hauteur-onglets) 0; overflow-y: auto; }
+.ecran { display: none; position: absolute; inset: 0 0 var(--hauteur-onglets) 0; overflow-y: auto; background: var(--fond); }
 .ecran.actif { display: block; }
+
+/* En-tête des écrans (sauf la carte) : titre + sous-titre + bouton éventuel */
+.entete {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 12px;
+  padding: calc(14px + env(safe-area-inset-top)) 16px 12px;
+  background: var(--fond);
+}
+.entete > div { flex: 1; min-width: 0; }
+.entete .sous { margin: 2px 0 0; font-size: .85rem; color: var(--texte-doux); }
+.contenu { padding: 0 12px 24px; }
+
+/* « Cartes » de contenu (on dit « bloc » : « carte » désigne déjà la carte marine) */
+.bloc {
+  background: var(--surface); border-radius: var(--rayon); box-shadow: var(--ombre);
+  padding: 16px; margin: 0 0 12px;
+}
+.bloc-titre { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.bloc-titre h2 { margin: 0; }
+.bulle {
+  width: 40px; height: 40px; border-radius: 12px; flex: none;
+  display: grid; place-items: center; font-size: 1.25rem;
+  background: var(--primaire-doux); color: var(--primaire);
+}
+.bulle-vert { background: var(--vert-doux); color: var(--vert); }
+.bulle-orange { background: var(--orange-doux); color: var(--orange); }
+.bulle-rouge { background: var(--rouge-doux); color: var(--rouge); }
+.bloc .petit:last-child { margin-bottom: 0; }
+.bloc > .btn-gros.bloc-large, .bloc .btn-gros.bloc { display: block; width: 100%; margin: 10px 0 0; }
 
 /* ---------- Carte ---------- */
 #carte { position: absolute; inset: 0; background: #12344a; }   /* fond « mer » si aucune tuile */
 
-/* Bandeau « où suis-je » */
-.bandeau {
-  position: absolute; top: 8px; left: 8px; right: 64px; z-index: 1050;
-  background: rgba(11, 61, 92, 0.92); color: #fff;
-  padding: 6px 12px; border-radius: 10px; text-align: center;
-  box-shadow: 0 2px 6px rgba(0,0,0,.4);
+/* Haut de la carte : bandeau, panneau de navigation et pastille météo EMPILÉS.
+   Le bandeau change de hauteur (1 à 3 lignes) : empilés, ils ne se recouvrent jamais. */
+#haut-carte {
+  position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 68px; z-index: 1100;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
 }
-#bandeau-principal { font-size: 1.1rem; font-weight: bold; line-height: 1.25; }
-#bandeau-secondaire { font-size: 0.8rem; opacity: 0.9; }
+#haut-carte > * { pointer-events: auto; }
+#panneau-nav:not(.cache) ~ #puce-meteo { display: none; }   /* pendant une navigation : place à la flèche */
+
+/* Bandeau « où suis-je » : verre foncé, lisible sur l'image satellite */
+.bandeau {
+  background: var(--verre); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  padding: 8px 14px; border-radius: 16px; text-align: center;
+  box-shadow: var(--ombre-forte);
+}
+#bandeau-principal { font-size: 1.1rem; font-weight: 700; line-height: 1.25; }
+#bandeau-secondaire { font-size: 0.8rem; opacity: 0.85; margin-top: 2px; }
+
+/* Pastille météo sur la carte (toucher → onglet Météo) */
+.puce-meteo {
+  align-self: flex-start;
+  display: flex; align-items: center; gap: 6px;
+  border: 0; border-radius: 999px; padding: 6px 12px 6px 8px;
+  background: var(--verre); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: .85rem; font-weight: 700; box-shadow: var(--ombre-forte);
+}
+.puce-meteo .point { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.7); }
 
 .actions-carte {
   position: absolute; left: 8px; right: 8px; bottom: 12px; z-index: 1050;
   display: flex; gap: 8px;
 }
-.actions-carte .btn-gros { flex: 1; padding: 10px 6px; }
+.actions-carte .btn-gros { flex: 1; padding: 10px 6px; box-shadow: var(--ombre-forte); }
 
 .btn-rond {
   position: absolute; right: 12px; bottom: 150px; z-index: 1050;
   width: 56px; height: 56px; border-radius: 50%;
-  border: none; background: #fff; font-size: 28px;
-  box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  border: none; background: var(--surface); color: var(--primaire); font-size: 28px;
+  box-shadow: var(--ombre-forte); display: grid; place-items: center;
 }
-
-.btn-rond.actif { background: var(--bleu); color: #fff; }   /* suivi du bateau activé */
+.btn-rond.actif { background: var(--primaire); color: var(--sur-couleur); }   /* suivi du bateau activé */
 
 /* Le bateau : flèche orientée, ou rond si la direction est inconnue */
 .bateau svg { transition: transform .4s ease-out; filter: drop-shadow(0 0 2px #fff); }
@@ -65,57 +157,57 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
 
 /* Alerte « carte pas téléchargée » */
 #alerte-carte {
-  position: absolute; left: 8px; right: 8px; bottom: 80px; z-index: 1060;
-  background: #e65100; color: #fff; font-weight: bold; text-align: center;
-  padding: 10px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  position: absolute; left: 8px; right: 8px; bottom: 82px; z-index: 1060;
+  background: var(--orange); color: #fff; font-weight: 700; text-align: center;
+  padding: 12px; border-radius: 14px; box-shadow: var(--ombre-forte);
 }
 
 /* Alerte haut-fond : bandeau rouge clignotant, au-dessus de tout le reste de la carte */
 #alerte-hautfond {
   position: absolute; left: 8px; right: 8px; top: 40%; z-index: 1200;
-  background: #d50000; color: #fff; text-align: center; border-radius: 14px;
-  padding: 16px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.6);
+  background: #d50000; color: #fff; text-align: center; border-radius: 20px;
+  padding: 18px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.6);
   animation: clignote 1s step-start infinite;
 }
-#texte-hautfond { font-size: 22px; font-weight: bold; margin-bottom: 12px; }
+#texte-hautfond { font-size: 22px; font-weight: 800; margin-bottom: 12px; }
 #btn-ok-hautfond {
-  font-size: 20px; font-weight: bold; padding: 12px 28px; border: 0; border-radius: 10px;
+  font-size: 20px; font-weight: 800; padding: 12px 28px; border: 0; border-radius: 12px;
   background: #fff; color: #d50000;
 }
 @keyframes clignote { 50% { background: #8b0000; } }
-.ligne-case { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 8px 0; }
-.ligne-case input { width: 26px; height: 26px; }
-.champ-court { max-width: 120px; }
 
 /* Bouton « retour au nord » (n'apparaît que si la carte est tournée) : assez grand pour le pouce */
 .leaflet-control-rotate a { width: 48px !important; height: 48px !important; line-height: 48px !important; background-size: 30px 30px !important; }
 
 /* Contrôles Leaflet : sous le bandeau en haut, au-dessus des gros boutons en bas */
-.leaflet-top { top: 64px; }
-.leaflet-bottom { bottom: 76px; }
+.leaflet-top { top: calc(70px + env(safe-area-inset-top)); }
+.leaflet-bottom { bottom: 78px; }
+.leaflet-bar, .leaflet-control-layers { border: none !important; border-radius: 14px !important; box-shadow: var(--ombre-forte) !important; overflow: hidden; }
+.leaflet-bar a, .leaflet-control-layers, .leaflet-control-layers-toggle { background-color: var(--surface) !important; color: var(--texte) !important; }
+.leaflet-control-layers-expanded { padding: 10px 12px !important; font-size: 15px; line-height: 1.8; }
+[data-theme="sombre"] .leaflet-control-layers-toggle { filter: invert(1) hue-rotate(180deg); }
 /* Crédits obligatoires (Copernicus, Esri, OSM) : gardés, mais en petit */
 .leaflet-control-attribution { font-size: 9px; line-height: 1.2; max-width: 75vw; background: rgba(255,255,255,.6) !important; }
 
 /* Panneau de navigation */
 #panneau-nav {
-  position: absolute; top: 76px; left: 8px; right: 64px; z-index: 1100;   /* laisse visible le bouton des couches */
-  background: #fff; border: 3px solid var(--orange); border-radius: 12px;
+  background: var(--surface); color: var(--texte); border: 3px solid var(--orange); border-radius: 16px;
   display: flex; align-items: center; gap: 12px; padding: 8px 12px;
-  box-shadow: 0 2px 8px rgba(0,0,0,.35);
+  box-shadow: var(--ombre-forte);
 }
 #nav-fleche { font-size: 48px; width: 60px; text-align: center; color: var(--orange); transition: transform .3s ease-out; }
 .nav-texte { flex: 1; }
-#nav-nom { font-weight: bold; }
-#nav-distance { font-size: 1.6rem; font-weight: bold; color: var(--bleu-nuit); }
-#nav-cap { font-size: 0.85rem; color: #444; }
+#nav-nom { font-weight: 700; }
+#nav-distance { font-size: 1.6rem; font-weight: 800; color: var(--primaire); }
+#nav-cap { font-size: 0.85rem; color: var(--texte-doux); }
 
-/* Légende profondeur */
+/* Légendes sur la carte */
 .legende {
-  background: rgba(255,255,255,.95); padding: 6px 8px; border-radius: 8px;
-  font-size: 12px; line-height: 1.4; box-shadow: 0 1px 4px rgba(0,0,0,.4); max-width: 170px;
+  background: var(--surface); color: var(--texte); padding: 8px 10px; border-radius: 12px;
+  font-size: 12px; line-height: 1.4; box-shadow: var(--ombre-forte); max-width: 170px;
 }
 .legende i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 1px solid #999; }
-.legende small { display: block; margin-top: 4px; color: #a00; }
+.legende small { display: block; margin-top: 4px; color: var(--rouge); }
 
 /* ---------- Noms sur la carte (îles, îlots, villages…) ----------
    Le texte est centré sur le point. Contour noir autour des lettres blanches :
@@ -160,8 +252,8 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
 
 /* Étiquettes des points de l'utilisateur */
 .leaflet-tooltip.etiquette-point {
-  background: rgba(255,255,255,.9); border: none; box-shadow: none;
-  font-size: 12px; font-weight: bold; padding: 1px 5px; display: none;
+  background: rgba(255,255,255,.92); color: #0f1d2b; border: none; box-shadow: none; border-radius: 6px;
+  font-size: 12px; font-weight: bold; padding: 1px 6px; display: none;
 }
 .leaflet-tooltip.etiquette-point::before { display: none; }
 .z13 .leaflet-tooltip.etiquette-point { display: block; }
@@ -181,68 +273,203 @@ h2 { font-size: 1.15rem; margin: 16px 16px 8px; color: var(--bleu-nuit); }
 .rocher-candidat.probable span { border-color: #ff3b30; background: rgba(255, 59, 48, .35); }
 .rocher-candidat.possible span { border-color: #ff9f0a; background: rgba(255, 159, 10, .25); }
 .marqueur-profondeur {
-  background: rgba(255,255,255,.9); border: 1px solid var(--bleu-nuit); border-radius: 6px;
-  font-size: 12px; font-weight: bold; text-align: center; color: var(--bleu-nuit);
+  background: rgba(255,255,255,.92); border: 1px solid #0a4f7a; border-radius: 6px;
+  font-size: 12px; font-weight: bold; text-align: center; color: #0a4f7a;
 }
 
 /* ---------- Boutons ---------- */
-button { font: inherit; cursor: pointer; }
+button { font: inherit; cursor: pointer; color: inherit; }
+button:active { transform: scale(.98); }
 .btn-gros {
-  min-height: 56px; padding: 10px 14px; border: none; border-radius: 12px;
-  font-size: 1.05rem; font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  min-height: 56px; padding: 10px 16px; border: none; border-radius: 16px;
+  font-size: 1.05rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
 }
-.btn-principal { background: var(--bleu); color: #fff; }
-.btn-secondaire { background: var(--orange); color: #fff; }
-.btn-vert { background: var(--vert); color: #fff; }
-.btn-danger, .btn-rouge { background: var(--rouge); color: #fff; }
-.btn-discret { background: var(--gris); color: #111; box-shadow: none; }
-.btn-petit { min-width: 44px; min-height: 44px; border: none; border-radius: 8px; background: var(--gris); font-size: 1.1rem; }
-.btn-gros.bloc, .carte-info .btn-gros { display: block; width: calc(100% - 32px); margin: 8px 16px; }
-.deux-boutons { display: flex; gap: 8px; margin: 8px 16px; }
+.btn-principal { background: var(--primaire); color: var(--sur-couleur); }
+.btn-secondaire { background: var(--orange); color: var(--sur-couleur); }
+.btn-vert { background: var(--vert); color: var(--sur-couleur); }
+.btn-danger, .btn-rouge { background: var(--rouge); color: var(--sur-couleur); }
+.btn-discret { background: var(--surface-2); color: var(--texte); }
+.btn-petit { min-width: 44px; min-height: 44px; border: none; border-radius: 12px; background: var(--surface-2); font-size: 1.1rem; }
+.btn-icone {
+  width: 48px; height: 48px; border: 0; border-radius: 14px; flex: none;
+  background: var(--surface); color: var(--primaire); box-shadow: var(--ombre); display: grid; place-items: center;
+}
+.btn-icone.tourne .ico { animation: tourne 1s linear infinite; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+.btn-gros.bloc { display: flex; width: 100%; margin: 10px 0 0; }
+.deux-boutons { display: flex; gap: 8px; margin: 10px 0 0; }
 .deux-boutons .btn-gros { flex: 1; }
 
-/* ---------- Listes ---------- */
-.liste { list-style: none; margin: 0; padding: 0 8px; }
-.liste li { border-bottom: 1px solid var(--gris); padding: 12px 8px; display: flex; align-items: center; gap: 10px; }
-.liste .infos { flex: 1; }
-.liste .titre { font-weight: bold; }
-.liste .sous-titre { font-size: 0.85rem; color: #555; }
-.liste .vide { color: #777; justify-content: center; text-align: center; }
+/* Choix segmenté (ex. thème Auto / Clair / Sombre) */
+.segments { display: flex; background: var(--surface-2); border-radius: 14px; padding: 4px; gap: 4px; }
+.segments button { flex: 1; border: 0; background: none; border-radius: 10px; padding: 10px 4px; font-weight: 700; color: var(--texte-doux); font-size: .95rem; }
+.segments button.actif { background: var(--surface); color: var(--primaire); box-shadow: var(--ombre); }
+
+/* Champs */
+.ligne-case { display: flex; align-items: center; gap: 12px; font-size: 1rem; margin: 8px 0; font-weight: 600; }
+.ligne-case input { width: 26px; height: 26px; accent-color: var(--primaire); }
+.ligne-champ { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; font-weight: 600; }
+.ligne-champ input, .champ-court {
+  width: 96px; font: inherit; font-size: 1.05rem; text-align: center; padding: 8px; border-radius: 10px;
+  border: 2px solid var(--ligne); background: var(--surface-2); color: var(--texte);
+}
+
+/* ---------- Listes (points, sorties, relèves) ---------- */
+.liste { list-style: none; margin: 0; padding: 0; }
+.liste li {
+  background: var(--surface); border-radius: var(--rayon-petit); box-shadow: var(--ombre);
+  padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px;
+}
+.liste .infos { flex: 1; min-width: 0; }
+.liste .titre { font-weight: 700; }
+.liste .sous-titre { font-size: 0.85rem; color: var(--texte-doux); }
+.liste .vide { color: var(--texte-doux); justify-content: center; text-align: center; box-shadow: none; background: transparent; padding: 32px 12px; }
 .liste .boutons-ligne { display: flex; gap: 6px; }
-.liste .boutons-ligne .btn-gros { min-height: 48px; padding: 6px 10px; font-size: 0.95rem; }
-.pastille { font-size: 1.6rem; width: 36px; text-align: center; }
+.liste .boutons-ligne .btn-gros { min-height: 46px; padding: 6px 12px; font-size: 0.95rem; border-radius: 12px; }
+.pastille {
+  font-size: 1.4rem; width: 44px; height: 44px; flex: none; border-radius: 12px;
+  display: grid; place-items: center; background: var(--surface-2);
+}
 
-.filtres { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px 8px; }
-.filtres button { border: 2px solid var(--bleu); background: #fff; color: var(--bleu); border-radius: 20px; padding: 6px 12px; font-size: 0.9rem; }
-.filtres button.actif { background: var(--bleu); color: #fff; }
+.filtres { display: flex; gap: 8px; margin: 0 0 12px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.filtres::-webkit-scrollbar { display: none; }
+.filtres button {
+  flex: none; border: 0; background: var(--surface); color: var(--texte); box-shadow: var(--ombre);
+  border-radius: 999px; padding: 8px 14px; font-size: 0.9rem; font-weight: 600;
+}
+.filtres button.actif { background: var(--primaire); color: var(--sur-couleur); }
 
-.carte-info p { margin: 8px 16px; }
+.carte-info p { margin: 6px 0; }
 
-/* ---------- Onglets ---------- */
-#onglets { position: fixed; left: 0; right: 0; bottom: 0; height: var(--hauteur-onglets); display: flex; background: var(--bleu-nuit); z-index: 1200; }
-#onglets button { flex: 1; border: none; background: none; color: #b0c4d4; font-size: 1.4rem; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-#onglets button span { font-size: 0.8rem; }
-#onglets button.actif { color: #fff; background: rgba(255,255,255,.12); }
+/* ---------- Onglets (barre du bas) ---------- */
+#onglets {
+  position: fixed; left: 0; right: 0; bottom: 0; height: var(--hauteur-onglets); z-index: 1200;
+  display: flex; padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--ligne);
+}
+#onglets button {
+  flex: 1; border: none; background: none; color: var(--texte-doux); border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+#onglets button span { font-size: 0.72rem; font-weight: 700; }
+#onglets button.actif { color: var(--primaire); }
+#onglets button.actif .ico { background: var(--primaire-doux); border-radius: 999px; padding: 3px 14px; width: 52px; height: 30px; }
 
-/* ---------- Modale ---------- */
-#modale { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; }
-.modale-boite { background: #fff; width: 100%; max-height: 90vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 16px; }
-.modale-boite h2 { margin: 0 0 12px; }
-.modale-boite label { display: block; font-weight: bold; margin: 12px 0 4px; }
-.modale-boite input, .modale-boite select, .modale-boite textarea { width: 100%; font-size: 1.1rem; padding: 10px; border: 2px solid #999; border-radius: 8px; }
+/* ---------- Modale (fenêtre qui monte du bas) ---------- */
+#modale { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; }
+.modale-boite {
+  background: var(--surface); color: var(--texte); width: 100%; max-height: 90vh; overflow-y: auto;
+  border-radius: 24px 24px 0 0; padding: 22px 16px calc(16px + env(safe-area-inset-bottom));
+  box-shadow: var(--ombre-forte); position: relative;
+}
+.modale-boite::before {   /* petite poignée, comme les fenêtres Android */
+  content: ""; position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+  width: 40px; height: 5px; border-radius: 3px; background: var(--ligne);
+}
+.modale-boite h2 { margin: 4px 0 12px; font-size: 1.25rem; }
+.modale-boite label { display: block; font-weight: 700; margin: 12px 0 4px; }
+.modale-boite input, .modale-boite select, .modale-boite textarea {
+  width: 100%; font-size: 1.1rem; padding: 12px; border: 2px solid var(--ligne); border-radius: 12px;
+  background: var(--surface-2); color: var(--texte);
+}
+.modale-boite input:focus, .modale-boite select:focus, .modale-boite textarea:focus { outline: none; border-color: var(--primaire); }
 .modale-boite .actions { display: flex; gap: 8px; margin-top: 16px; }
 .modale-boite .actions .btn-gros { flex: 1; }
 .modale-boite .petit { margin: 4px 0; }
 .grille-choix { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.grille-choix button { min-height: 52px; border: 2px solid var(--bleu); border-radius: 10px; background: #fff; font-size: 0.95rem; }
-.grille-choix button.actif { background: var(--bleu); color: #fff; }
+.grille-choix button { min-height: 52px; border: 2px solid var(--ligne); border-radius: 12px; background: var(--surface-2); font-size: 0.95rem; font-weight: 600; }
+.grille-choix button.actif { background: var(--primaire); border-color: var(--primaire); color: var(--sur-couleur); }
 .compteur { display: flex; align-items: center; gap: 8px; }
-.compteur button { width: 64px; height: 64px; font-size: 2rem; border-radius: 12px; border: none; background: var(--gris); }
+.compteur button { width: 64px; height: 64px; font-size: 2rem; border-radius: 14px; border: none; background: var(--surface-2); }
 .compteur input { text-align: center; font-size: 2rem; font-weight: bold; }
 .ligne-capture { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .ligne-capture select { flex: 2; }
 .ligne-capture input { flex: 1; }
-.coord-dm { font-family: monospace; font-size: 1rem; }
+.coord-dm { font-family: ui-monospace, monospace; font-size: 1rem; }
 
 /* ---------- Toast ---------- */
-#toast { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 18px; border-radius: 20px; z-index: 3000; font-size: .95rem; text-align: center; max-width: 90%; }
+#toast {
+  position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 3000;
+  background: #1b2a38; color: #fff; padding: 12px 16px; border-radius: 14px;
+  font-size: .95rem; font-weight: 600; text-align: center; width: max-content; max-width: 92%;
+  line-height: 1.35; box-shadow: var(--ombre-forte);
+}
+
+/* ==========================================================
+   ÉCRAN MÉTÉO
+   ========================================================== */
+.meteo-etat { font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; display: inline-block; margin-top: 4px; }
+.meteo-etat.ok { background: var(--vert-doux); color: var(--vert); }
+.meteo-etat.vieux { background: var(--orange-doux); color: var(--orange); }
+.meteo-etat.tres-vieux { background: var(--rouge-doux); color: var(--rouge); }
+
+/* Grand avis « sortir ou pas » */
+.avis { border-radius: var(--rayon); padding: 18px; margin-bottom: 12px; color: #fff; box-shadow: var(--ombre); }
+.avis.vert { background: linear-gradient(135deg, #15803d, #22a55b); }
+.avis.orange { background: linear-gradient(135deg, #d9650b, #f59e0b); }
+.avis.rouge { background: linear-gradient(135deg, #b91c1c, #ef4444); }
+.avis .quand { font-size: .85rem; font-weight: 700; opacity: .9; text-transform: uppercase; letter-spacing: .06em; }
+.avis .verdict { font-size: 1.7rem; font-weight: 800; margin: 2px 0 6px; }
+.avis ul { margin: 0; padding-left: 20px; font-size: .95rem; }
+.avis .ensuite { margin-top: 10px; font-size: .9rem; background: rgba(255,255,255,.18); border-radius: 10px; padding: 8px 10px; }
+
+/* Grandes valeurs (vent, vagues…) */
+.grille-valeurs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.valeur { background: var(--surface-2); border-radius: 14px; padding: 12px; }
+.valeur .etiquette { font-size: .78rem; font-weight: 700; color: var(--texte-doux); text-transform: uppercase; letter-spacing: .04em; }
+.valeur .chiffre { font-size: 1.6rem; font-weight: 800; line-height: 1.15; margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+.valeur .chiffre small { font-size: .9rem; font-weight: 700; color: var(--texte-doux); }
+.valeur .detail { font-size: .82rem; color: var(--texte-doux); margin-top: 2px; }
+.fleche-vent { display: inline-block; font-size: 1.1rem; color: var(--primaire); transition: transform .3s; }
+
+/* Bande des prochaines heures (défile horizontalement) */
+.heures { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -4px; scrollbar-width: none; }
+.heures::-webkit-scrollbar { display: none; }
+.heure {
+  flex: none; width: 66px; text-align: center; background: var(--surface-2); border-radius: 14px;
+  padding: 8px 4px 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px;
+}
+.heure .h { font-size: .8rem; font-weight: 700; color: var(--texte-doux); }
+.heure .em { font-size: 1.3rem; }
+.heure .v { font-weight: 800; font-size: .95rem; }
+.heure .w { font-size: .78rem; color: var(--texte-doux); }
+.heure .barre { height: 6px; margin-top: 6px; }
+.barre.vert, .point.vert { background: var(--vert); }
+.barre.orange, .point.orange { background: var(--orange); }
+.barre.rouge, .point.rouge { background: var(--rouge); }
+
+/* Les 7 jours */
+.jours { list-style: none; margin: 0; padding: 0; }
+.jour { display: grid; grid-template-columns: 74px 30px 1fr; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--ligne); }
+.jour:first-child { border-top: 0; }
+.jour .nom { font-weight: 800; }
+.jour .nom small { display: block; font-weight: 600; color: var(--texte-doux); font-size: .75rem; }
+.jour .em { font-size: 1.4rem; text-align: center; }
+.jour .chiffres { font-size: .88rem; color: var(--texte-doux); }
+.jour .chiffres b { color: var(--texte); }
+.quarts { display: flex; gap: 3px; margin-top: 5px; }
+.quarts span { flex: 1; height: 7px; border-radius: 4px; }
+.quarts-legende { display: flex; gap: 3px; font-size: .68rem; color: var(--texte-doux); margin-top: 6px; }
+.quarts-legende span { flex: 1; text-align: center; }
+
+/* Marée */
+.maree-svg { width: 100%; height: 110px; display: block; }
+.maree-svg .courbe { fill: none; stroke: var(--primaire); stroke-width: 3; }
+.maree-svg .aire { fill: var(--primaire-doux); }
+.maree-svg .maintenant { stroke: var(--orange); stroke-width: 2; stroke-dasharray: 4 3; }
+.maree-svg text { fill: var(--texte-doux); font-size: 11px; font-family: system-ui, sans-serif; }
+.extremes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.extremes span { background: var(--surface-2); border-radius: 999px; padding: 4px 10px; font-size: .82rem; font-weight: 600; }
+
+.avertissement { font-size: .8rem; color: var(--texte-doux); margin-top: 8px; }
+.alerte-texte { color: var(--rouge); font-weight: 700; }
+details.reglages summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; align-items: center; gap: 12px; }
+details.reglages summary::-webkit-details-marker { display: none; }
+details.reglages summary::after { content: "›"; margin-left: auto; font-size: 1.5rem; color: var(--texte-doux); transition: transform .2s; }
+details.reglages[open] summary::after { transform: rotate(90deg); }
+select.choix-point {
+  width: 100%; font: inherit; font-weight: 600; padding: 10px; border-radius: 12px;
+  border: 2px solid var(--ligne); background: var(--surface-2); color: var(--texte);
+}
+.vide-meteo { text-align: center; padding: 28px 16px; }
+.vide-meteo .grand { font-size: 3rem; }

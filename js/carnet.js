@@ -218,11 +218,14 @@ function enCSV(entetes, lignes) {
   return "﻿" + [entetes.join(";"), ...lignes.map((l) => l.map(cellule).join(";"))].join("\n");
 }
 
+/**
+ * Menu « Partager » d'Android (WhatsApp, Gmail, Drive…) si disponible, sinon téléchargement.
+ * Retourne false si le pêcheur a annulé le partage, true sinon (partagé ou téléchargé).
+ */
 async function partagerFichiers(fichiers, titre) {
-  // Menu « Partager » d'Android (WhatsApp, Gmail, Drive…) si disponible, sinon téléchargement
   if (navigator.canShare && navigator.canShare({ files: fichiers })) {
-    try { await navigator.share({ files: fichiers, title: titre }); return; } catch (e) {
-      if (e.name === "AbortError") return;
+    try { await navigator.share({ files: fichiers, title: titre }); return true; } catch (e) {
+      if (e.name === "AbortError") return false;
     }
   }
   for (const f of fichiers) {
@@ -231,6 +234,7 @@ async function partagerFichiers(fichiers, titre) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
+  return true;
 }
 
 const horodatage = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
@@ -267,11 +271,48 @@ async function exporterCSV() {
   ], "Données Kerkennah Mer");
 }
 
-async function sauvegarder() {
+// ---------------- Suivi des sauvegardes (pour le rappel) ----------------
+// Date de la dernière sauvegarde réussie, gardée dans le téléphone. Si les données sont
+// effacées, cette date l'est aussi : le rappel repart de zéro, ce qui est le bon comportement.
+const CLE_DERNIERE_SAUVEGARDE = "derniereSauvegarde";
+
+export function dateDerniereSauvegarde() {
+  try { return localStorage.getItem(CLE_DERNIERE_SAUVEGARDE); } catch { return null; }
+}
+
+function noterSauvegarde() {
+  try { localStorage.setItem(CLE_DERNIERE_SAUVEGARDE, new Date().toISOString()); } catch { /* sans gravité */ }
+}
+
+/**
+ * Ce qui n'est PAS encore dans une sauvegarde : points marqués, sorties et relèves
+ * créés après la dernière sauvegarde (tout, si aucune sauvegarde n'a été faite).
+ * Les profondeurs notées sont comptées avec les points (même table de marquage).
+ */
+export async function etatSauvegarde() {
+  const derniere = dateDerniereSauvegarde();
+  const apres = (d) => d && (!derniere || d > derniere);   // dates ISO : comparables comme du texte
+  const [points, profondeurs, traces, releves] = await Promise.all(db.TABLES.map((t) => db.lireTout(t)));
+  const n = {
+    points: points.filter((p) => apres(p.creeLe)).length + profondeurs.filter((p) => apres(p.creeLe || p.date)).length,
+    sorties: traces.filter((t) => apres(t.debut)).length,
+    releves: releves.filter((r) => apres(r.creeLe)).length,
+  };
+  n.total = n.points + n.sorties + n.releves;
+  return { derniere, ...n };
+}
+
+export async function sauvegarder() {
   const contenu = { application: "kerkennah-peche", version: 2, date: new Date().toISOString() };
   for (const t of db.TABLES) contenu[t] = await db.lireTout(t);
-  await partagerFichiers([new File([JSON.stringify(contenu)], `sauvegarde_kerkennah_${horodatage()}.json`,
+  const fait = await partagerFichiers([new File([JSON.stringify(contenu)], `sauvegarde_kerkennah_${horodatage()}.json`,
     { type: "application/json" })], "Sauvegarde Kerkennah Mer");
+  if (fait) {
+    noterSauvegarde();
+    toast("Sauvegarde faite : garde bien ce fichier (WhatsApp, Drive…)", 4000);
+    await ctx.rafraichir();
+  }
+  return fait;
 }
 
 async function restaurer(e) {
@@ -284,6 +325,7 @@ async function restaurer(e) {
     if (!(await demanderConfirmation("Remplacer TOUTES les données actuelles par cette sauvegarde ?", "Restaurer", true))) return;
     // Une sauvegarde V1 n'a pas de « traces » : on met une liste vide
     for (const t of db.TABLES) await db.remplacerTable(t, contenu[t] || []);
+    noterSauvegarde();   // les données sont maintenant exactement celles de la sauvegarde
     toast("Sauvegarde restaurée");
     await ctx.rafraichir();
   } catch {

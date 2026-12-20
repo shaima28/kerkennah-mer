@@ -12,7 +12,7 @@
 // IMPORTANT : à chaque modification de l'app, augmenter VERSION.
 // ==========================================================
 
-const VERSION = "v3.3.0";
+const VERSION = "v3.4.0";
 const CACHE_APP = "app-" + VERSION;
 const CACHE_CARTE = "carte-kerkennah";
 const CACHE_INTERNET = "tuiles-internet";
@@ -22,6 +22,7 @@ const FICHIERS_APP = [
   "./", "./index.html", "./css/style.css", "./manifest.webmanifest",
   "./js/app.js", "./js/db.js", "./js/geo.js", "./js/ui.js", "./js/couches.js",
   "./js/repere.js", "./js/trace.js", "./js/carnet.js", "./js/profondeur.js", "./js/rochers.js", "./js/alerte.js",
+  "./js/astro.js", "./js/meteo.js", "./js/ecran-meteo.js", "./js/theme.js",
   "./icons/icon-192.png", "./icons/icon-512.png",
   "./vendor/leaflet/leaflet.js", "./vendor/leaflet/leaflet.css", "./vendor/leaflet-rotate/leaflet-rotate.js",
   "./vendor/leaflet/images/layers.png", "./vendor/leaflet/images/layers-2x.png",

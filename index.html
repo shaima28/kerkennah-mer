@@ -3,45 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b3d5c">
+  <meta name="theme-color" content="#0a4f7a">
   <title>Kerkennah Mer</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <!-- Leaflet copié dans le projet (pas de CDN) : la carte marche sans réseau -->
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/style.css">
+  <script>
+    // Thème immédiat (avant que la page s'affiche) : le choix gardé, sinon nuit approximative
+    // (18 h – 7 h) ; theme.js affine ensuite avec le vrai lever/coucher du soleil.
+    (function () {
+      var c = "auto"; try { c = localStorage.getItem("theme") || "auto"; } catch (e) {}
+      var h = new Date().getHours();
+      document.documentElement.dataset.theme = c === "auto" ? (h >= 18 || h < 7 ? "sombre" : "clair") : c;
+    })();
+  </script>
 </head>
 <body>
+
+  <!-- Icônes (dessins simples, réutilisés partout avec <use href="#i-…">) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-carte" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol>
+    <symbol id="i-meteo" viewBox="0 0 24 24"><path d="M7 19h10a4 4 0 0 0 .4-8A6 6 0 0 0 6 12.2 3.4 3.4 0 0 0 7 19z"/><path d="M8 3v1.5M3.5 7.5 4.6 8.6M12.5 7.5l1-1"/></symbol>
+    <symbol id="i-point" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-sortie" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-cible" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-maj" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/></symbol>
+  </svg>
 
   <!-- ================= ÉCRAN CARTE (écran principal) ================= -->
   <section id="ecran-carte" class="ecran actif">
     <div id="carte"></div>
 
-    <!-- Bandeau « Où suis-je ? » : toucher pour basculer repère ↔ coordonnées -->
-    <div id="bandeau" class="bandeau">
-      <div id="bandeau-principal">Recherche du GPS…</div>
-      <div id="bandeau-secondaire">Sans réseau, la première position peut prendre 1 à 2 minutes</div>
+    <!-- Haut de la carte : bandeau, navigation et pastille météo empilés -->
+    <div id="haut-carte">
+      <!-- Bandeau « Où suis-je ? » : toucher pour basculer repère ↔ coordonnées -->
+      <div id="bandeau" class="bandeau">
+        <div id="bandeau-principal">Recherche du GPS…</div>
+        <div id="bandeau-secondaire">Sans réseau, la première position peut prendre 1 à 2 minutes</div>
+      </div>
+
+      <!-- Panneau de navigation (Aller vers / Retour) -->
+      <div id="panneau-nav" class="cache">
+        <div id="nav-fleche">⬆</div>
+        <div class="nav-texte">
+          <div id="nav-nom">—</div>
+          <div id="nav-distance">—</div>
+          <div id="nav-cap">—</div>
+        </div>
+        <button id="nav-arreter" class="btn-petit" title="Arrêter">✕</button>
+      </div>
+
+      <!-- Pastille météo (si une prévision est enregistrée) : toucher → onglet Météo -->
+      <button id="puce-meteo" class="puce-meteo cache"></button>
     </div>
 
-    <!-- Alerte : la carte n'est pas encore enregistrée dans le téléphone -->
+    <!-- Alerte haut-fond (alerte.js) -->
     <div id="alerte-hautfond" class="cache">
       <div id="texte-hautfond">⚠ HAUT-FOND</div>
       <button id="btn-ok-hautfond">OK, compris</button>
     </div>
+    <!-- Alerte : la carte n'est pas encore enregistrée dans le téléphone -->
     <div id="alerte-carte" class="cache">⚠ Carte pas encore téléchargée pour la mer — toucher ici</div>
 
-    <!-- Panneau de navigation (Aller vers / Retour) -->
-    <div id="panneau-nav" class="cache">
-      <div id="nav-fleche">⬆</div>
-      <div class="nav-texte">
-        <div id="nav-nom">—</div>
-        <div id="nav-distance">—</div>
-        <div id="nav-cap">—</div>
-      </div>
-      <button id="nav-arreter" class="btn-petit" title="Arrêter">✕</button>
-    </div>
-
-    <button id="btn-centrer" class="btn-rond actif" title="Suivre le bateau">◎</button>
+    <button id="btn-centrer" class="btn-rond actif" title="Suivre le bateau"><svg class="ico" style="width:28px;height:28px"><use href="#i-cible"/></svg></button>
 
     <div class="actions-carte">
       <button id="btn-marquer" class="btn-gros btn-principal">📍 Marquer</button>
@@ -50,72 +77,115 @@
     </div>
   </section>
 
+  <!-- ================= ÉCRAN MÉTÉO (contenu fabriqué par ecran-meteo.js) ================= -->
+  <section id="ecran-meteo" class="ecran">
+    <header class="entete">
+      <div>
+        <h1>Météo pêche</h1>
+        <p id="meteo-sous-titre" class="sous">—</p>
+      </div>
+      <button id="btn-maj-meteo" class="btn-icone" title="Mettre à jour la météo"><svg class="ico"><use href="#i-maj"/></svg></button>
+    </header>
+    <div id="meteo-contenu" class="contenu"></div>
+  </section>
+
   <!-- ================= ÉCRAN POINTS ================= -->
   <section id="ecran-points" class="ecran">
-    <h1>Mes points</h1>
-    <div class="filtres" id="filtres-points"></div>
-    <ul id="liste-points" class="liste"></ul>
+    <header class="entete"><div><h1>Mes points</h1><p class="sous">Ports, rochers, charfias, filets, bons coins…</p></div></header>
+    <div class="contenu">
+      <div class="filtres" id="filtres-points"></div>
+      <ul id="liste-points" class="liste"></ul>
+    </div>
   </section>
 
   <!-- ================= ÉCRAN SORTIES (trajets enregistrés) ================= -->
   <section id="ecran-sorties" class="ecran">
-    <h1>Mes sorties</h1>
-    <p class="petit">Chaque sortie garde le chemin suivi. « Retour » ramène par le même chemin ;
-      « Refaire » permet de le suivre à nouveau dans le même sens.</p>
-    <ul id="liste-sorties" class="liste"></ul>
+    <header class="entete"><div><h1>Mes sorties</h1>
+      <p class="sous">« Retour » ramène par le même chemin ; « Refaire » le suit à nouveau.</p></div></header>
+    <div class="contenu"><ul id="liste-sorties" class="liste"></ul></div>
   </section>
 
   <!-- ================= ÉCRAN PLUS ================= -->
   <section id="ecran-plus" class="ecran">
-    <h1>Carte hors ligne</h1>
-    <div class="carte-info">
-      <p id="info-carte">—</p>
-      <button id="btn-telecharger-carte" class="btn-gros btn-principal cache">⬇ Télécharger la carte pour la mer</button>
-      <p id="progres-carte" class="petit"></p>
-    </div>
+    <header class="entete"><div><h1>Plus</h1><p class="sous">Sécurité, réglages, carnet de pêche</p></div></header>
+    <div class="contenu">
 
-    <h1>⚠ Alerte haut-fond</h1>
-    <label class="ligne-case"><input type="checkbox" id="case-alerte"> Sonner si le fond est peu profond</label>
-    <label for="champ-seuil-alerte">Profondeur d'alerte (m)</label>
-    <input id="champ-seuil-alerte" inputmode="decimal" class="champ-court">
-    <p id="info-alerte" class="petit"></p>
-    <button id="btn-tester-alerte" class="btn-gros btn-secondaire bloc">🔊 Tester le son</button>
-    <p class="petit">Marche sans internet, mais l'app doit rester ouverte, écran allumé.
-      Profondeurs de cartes marines (marée basse, mailles de ~115 m) : une aide, pas une garantie.</p>
+      <div class="bloc">
+        <div class="bloc-titre"><span class="bulle bulle-vert">🛡</span><h2>Sécurité de tes points</h2></div>
+        <p id="info-protection" class="petit"></p>
+        <p id="info-sauvegarde" class="petit"></p>
+        <button id="btn-sauvegarde-haut" class="btn-gros btn-principal bloc">💾 Sauvegarder maintenant</button>
+      </div>
 
-    <div id="bloc-rochers" class="cache">
-      <h1>🪨 Rochers repérés par satellite</h1>
-      <p id="info-rochers" class="petit"></p>
-      <p class="petit">Cercles rouges = probables, orange = possibles. Touche un cercle sur la carte,
-        puis réponds sur place : « Oui, c'est un rocher » ou « Non, rien ici ».</p>
-      <button id="btn-reafficher-rochers" class="btn-gros btn-discret bloc cache">Remettre les rochers écartés sur la carte</button>
-    </div>
+      <div class="bloc">
+        <div class="bloc-titre"><span class="bulle">🎨</span><h2>Affichage</h2></div>
+        <div class="segments" id="choix-theme">
+          <button data-theme-choix="auto">Auto</button>
+          <button data-theme-choix="clair">☀️ Clair</button>
+          <button data-theme-choix="sombre">🌙 Sombre</button>
+        </div>
+        <p class="petit">Auto : clair le jour, sombre la nuit (d'après le lever et le coucher du soleil, sans internet).</p>
+      </div>
 
-    <h1>Carnet de pêche</h1>
-    <div class="deux-boutons">
-      <button id="btn-releve-charfia" class="btn-gros btn-principal">Relève charfia</button>
-      <button id="btn-releve-filet" class="btn-gros btn-principal">Relève filet</button>
-    </div>
-    <ul id="liste-releves" class="liste"></ul>
+      <div class="bloc carte-info">
+        <div class="bloc-titre"><span class="bulle">🗺</span><h2>Carte hors ligne</h2></div>
+        <p id="info-carte" class="petit">—</p>
+        <button id="btn-telecharger-carte" class="btn-gros btn-principal bloc cache">⬇ Télécharger la carte pour la mer</button>
+        <p id="progres-carte" class="petit"></p>
+      </div>
 
-    <h1>Données</h1>
-    <div class="deux-boutons">
-      <button id="btn-export-csv" class="btn-gros btn-secondaire">Exporter CSV</button>
-      <button id="btn-sauvegarde" class="btn-gros btn-secondaire">Sauvegarde</button>
+      <div class="bloc">
+        <div class="bloc-titre"><span class="bulle bulle-rouge">⚠</span><h2>Alerte haut-fond</h2></div>
+        <label class="ligne-case"><input type="checkbox" id="case-alerte"> Sonner si le fond est peu profond</label>
+        <label class="ligne-champ" for="champ-seuil-alerte">Profondeur d'alerte (m)
+          <input id="champ-seuil-alerte" inputmode="decimal" class="champ-court"></label>
+        <p id="info-alerte" class="petit"></p>
+        <button id="btn-tester-alerte" class="btn-gros btn-discret bloc">🔊 Tester le son</button>
+        <p class="petit">Marche sans internet, mais l'app doit rester ouverte, écran allumé.
+          Profondeurs de cartes marines (marée basse, mailles de ~115 m) : une aide, pas une garantie.</p>
+      </div>
+
+      <div id="bloc-rochers" class="bloc cache">
+        <div class="bloc-titre"><span class="bulle bulle-orange">🪨</span><h2>Rochers repérés par satellite</h2></div>
+        <p id="info-rochers" class="petit"></p>
+        <p class="petit">Cercles rouges = probables, orange = possibles. Touche un cercle sur la carte,
+          puis réponds sur place : « Oui, c'est un rocher » ou « Non, rien ici ».</p>
+        <button id="btn-reafficher-rochers" class="btn-gros btn-discret bloc cache">Remettre les rochers écartés sur la carte</button>
+      </div>
+
+      <div class="bloc">
+        <div class="bloc-titre"><span class="bulle">📒</span><h2>Carnet de pêche</h2></div>
+        <div class="deux-boutons">
+          <button id="btn-releve-charfia" class="btn-gros btn-principal">Relève charfia</button>
+          <button id="btn-releve-filet" class="btn-gros btn-principal">Relève filet</button>
+        </div>
+      </div>
+      <ul id="liste-releves" class="liste"></ul>
+
+      <div class="bloc">
+        <div class="bloc-titre"><span class="bulle">💾</span><h2>Données</h2></div>
+        <div class="deux-boutons">
+          <button id="btn-export-csv" class="btn-gros btn-discret">Exporter CSV</button>
+          <button id="btn-sauvegarde" class="btn-gros btn-principal">💾 Sauvegarde</button>
+        </div>
+        <button id="btn-restaurer" class="btn-gros btn-discret bloc">Restaurer une sauvegarde</button>
+        <input type="file" id="fichier-restaurer" accept=".json" hidden>
+        <p id="stats" class="petit"></p>
+      </div>
+
+      <p class="petit" style="padding:0 8px">Sources : images Copernicus Sentinel-2 (ESA) ; noms © contributeurs OpenStreetMap ;
+        profondeurs EMODnet ; météo Open-Meteo (CC-BY 4.0).
+        Cette application n'est pas un instrument de navigation certifié.</p>
     </div>
-    <button id="btn-restaurer" class="btn-gros btn-discret bloc">Restaurer une sauvegarde</button>
-    <input type="file" id="fichier-restaurer" accept=".json" hidden>
-    <p id="stats" class="petit"></p>
-    <p class="petit">Sources : images Copernicus Sentinel-2 (ESA) ; noms © contributeurs OpenStreetMap.
-      Cette application n'est pas un instrument de navigation certifié.</p>
   </section>
 
   <!-- ================= ONGLETS ================= -->
   <nav id="onglets">
-    <button data-ecran="ecran-carte" class="actif">🗺️<span>Carte</span></button>
-    <button data-ecran="ecran-points">📌<span>Points</span></button>
-    <button data-ecran="ecran-sorties">🧭<span>Sorties</span></button>
-    <button data-ecran="ecran-plus">☰<span>Plus</span></button>
+    <button data-ecran="ecran-carte" class="actif"><svg class="ico"><use href="#i-carte"/></svg><span>Carte</span></button>
+    <button data-ecran="ecran-meteo"><svg class="ico"><use href="#i-meteo"/></svg><span>Météo</span></button>
+    <button data-ecran="ecran-points"><svg class="ico"><use href="#i-point"/></svg><span>Points</span></button>
+    <button data-ecran="ecran-sorties"><svg class="ico"><use href="#i-sortie"/></svg><span>Sorties</span></button>
+    <button data-ecran="ecran-plus"><svg class="ico"><use href="#i-plus"/></svg><span>Plus</span></button>
   </nav>
 
   <div id="modale" class="cache"><div class="modale-boite"><div id="modale-contenu"></div></div></div>
