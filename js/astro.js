@@ -7,6 +7,8 @@
 // avec la durée moyenne d'une lunaison (29,53 jours). Précision : ± 1 jour sur la phase.
 // ==========================================================
 
+import { cle } from "./langue.js";
+
 const RAD = Math.PI / 180;
 
 /**
@@ -49,10 +51,10 @@ const LUNAISON = 29.530588853;                         // jours
 const NOUVELLE_LUNE_REF = Date.UTC(2000, 0, 6, 18, 14); // une nouvelle lune connue
 
 const PHASES = [
-  // [âge max (jours), nom, emoji]
-  [1.85, "Nouvelle lune", "🌑"], [5.54, "Premier croissant", "🌒"], [9.23, "Premier quartier", "🌓"],
-  [12.92, "Gibbeuse croissante", "🌔"], [16.61, "Pleine lune", "🌕"], [20.30, "Gibbeuse décroissante", "🌖"],
-  [23.99, "Dernier quartier", "🌗"], [27.68, "Dernier croissant", "🌘"], [LUNAISON, "Nouvelle lune", "🌑"],
+  // [âge max (jours), nom (en français, traduit à l'affichage), emoji]
+  [1.85, cle("Nouvelle lune"), "🌑"], [5.54, cle("Premier croissant"), "🌒"], [9.23, cle("Premier quartier"), "🌓"],
+  [12.92, cle("Gibbeuse croissante"), "🌔"], [16.61, cle("Pleine lune"), "🌕"], [20.30, cle("Gibbeuse décroissante"), "🌖"],
+  [23.99, cle("Dernier quartier"), "🌗"], [27.68, cle("Dernier croissant"), "🌘"], [LUNAISON, cle("Nouvelle lune"), "🌑"],
 ];
 
 /**

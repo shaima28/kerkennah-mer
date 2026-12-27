@@ -9,6 +9,8 @@
 // en mer, sans réseau, on lit la prévision du point le plus proche du bateau.
 // ==========================================================
 
+import { t, cle, enArabe } from "./langue.js";
+
 const CLE_DONNEES = "meteoPeche";
 const CLE_SEUILS = "seuilsMeteo";
 
@@ -18,11 +20,12 @@ const CLE_SEUILS = "seuilsMeteo";
  * n'apporterait rien). La position du bateau est ajoutée au téléchargement si on la connaît.
  */
 export const POINTS_METEO = [
-  { nom: "Kerkennah nord-est (bancs)", lat: 34.85, lon: 11.40 },
-  { nom: "Kerkennah sud-est", lat: 34.55, lon: 11.45 },
-  { nom: "Chenal Sfax – Kerkennah", lat: 34.68, lon: 10.95 },
-  { nom: "Large est (~50 km)", lat: 34.75, lon: 11.90 },
-  { nom: "Golfe de Gabès", lat: 34.30, lon: 11.10 },
+  // Les noms restent en français dans les données gardées ; ils sont traduits à l'affichage
+  { nom: cle("Kerkennah nord-est (bancs)"), lat: 34.85, lon: 11.40 },
+  { nom: cle("Kerkennah sud-est"), lat: 34.55, lon: 11.45 },
+  { nom: cle("Chenal Sfax – Kerkennah"), lat: 34.68, lon: 10.95 },
+  { nom: cle("Large est (~50 km)"), lat: 34.75, lon: 11.90 },
+  { nom: cle("Golfe de Gabès"), lat: 34.30, lon: 11.10 },
 ];
 
 /**
@@ -85,7 +88,7 @@ export async function telechargerMeteo(position = null) {
   const points = [...POINTS_METEO];
   // Bateau loin de tous les points fixes (> 15 km) → on ajoute sa position
   if (position && points.every((p) => distanceKm(p, position) > 15)) {
-    points.push({ nom: "Position du bateau", lat: position.lat, lon: position.lon });
+    points.push({ nom: cle("Position du bateau"), lat: position.lat, lon: position.lon });
   }
   const [vent, mer] = await Promise.all([
     lireJSON(construireURL("https://api.open-meteo.com/v1/forecast", points, VARIABLES_METEO, "&wind_speed_unit=kn")),
@@ -113,7 +116,7 @@ export async function telechargerMeteo(position = null) {
   try {
     localStorage.setItem(CLE_DONNEES, JSON.stringify(donnees));
   } catch {
-    throw new Error("mémoire du téléphone pleine");
+    throw new Error(t("mémoire du téléphone pleine"));
   }
   return donnees;
 }
@@ -154,9 +157,10 @@ export function indiceMaintenant(point, maintenant = Date.now()) {
 // ---------------- Avis « sortir ou pas » ----------------
 
 export const NIVEAUX = {
-  vert:   { rang: 0, texte: "Mer maniable", emoji: "🟢" },
-  orange: { rang: 1, texte: "Prudence", emoji: "🟠" },
-  rouge:  { rang: 2, texte: "Ne pas sortir", emoji: "🔴" },
+  // texte en français : traduit à l'affichage avec t()
+  vert:   { rang: 0, texte: cle("Mer maniable"), emoji: "🟢" },
+  orange: { rang: 1, texte: cle("Prudence"), emoji: "🟠" },
+  rouge:  { rang: 2, texte: cle("Ne pas sortir"), emoji: "🔴" },
 };
 
 /**
@@ -175,22 +179,22 @@ export function avisHeure(p, i, seuils = lireSeuils()) {
   };
   const vent = p.vent[i], rafales = p.rafales[i], vagues = p.vagues?.[i], code = p.code[i];
   if (vent != null) {
-    if (vent >= seuils.ventRouge) monter("rouge", `vent fort ${Math.round(vent)} nd`);
-    else if (vent >= seuils.ventRouge - 5) monter("orange", `vent soutenu ${Math.round(vent)} nd`);
+    if (vent >= seuils.ventRouge) monter("rouge", t`vent fort ${Math.round(vent)} nd`);
+    else if (vent >= seuils.ventRouge - 5) monter("orange", t`vent soutenu ${Math.round(vent)} nd`);
   }
   if (rafales != null) {
-    if (rafales >= seuils.ventRouge + 8) monter("rouge", `rafales ${Math.round(rafales)} nd`);
-    else if (rafales >= seuils.ventRouge + 2) monter("orange", `rafales ${Math.round(rafales)} nd`);
+    if (rafales >= seuils.ventRouge + 8) monter("rouge", t`rafales ${Math.round(rafales)} nd`);
+    else if (rafales >= seuils.ventRouge + 2) monter("orange", t`rafales ${Math.round(rafales)} nd`);
   }
   if (vagues != null) {
     const v = String(vagues.toFixed(1)).replace(".", ",");
-    if (vagues >= seuils.vaguesRouge) monter("rouge", `vagues ${v} m`);
-    else if (vagues >= seuils.vaguesRouge - 0.5) monter("orange", `vagues ${v} m`);
+    if (vagues >= seuils.vaguesRouge) monter("rouge", t`vagues ${v} m`);
+    else if (vagues >= seuils.vaguesRouge - 0.5) monter("orange", t`vagues ${v} m`);
   }
-  if (code >= 95) monter("rouge", "orage");
-  else if ((p.cape?.[i] ?? 0) >= 1000 && (p.probaPluie?.[i] ?? 0) >= 40) monter("orange", "risque d'orage");
-  if (code === 45 || code === 48 || (p.visibilite?.[i] != null && p.visibilite[i] < 1000)) monter("orange", "brouillard");
-  if ((p.pluie?.[i] ?? 0) >= 4) monter("orange", "forte pluie");
+  if (code >= 95) monter("rouge", t("orage"));
+  else if ((p.cape?.[i] ?? 0) >= 1000 && (p.probaPluie?.[i] ?? 0) >= 40) monter("orange", t("risque d'orage"));
+  if (code === 45 || code === 48 || (p.visibilite?.[i] != null && p.visibilite[i] < 1000)) monter("orange", t("brouillard"));
+  if ((p.pluie?.[i] ?? 0) >= 4) monter("orange", t("forte pluie"));
   return { niveau, raisons };
 }
 
@@ -224,35 +228,40 @@ export function beaufort(noeuds) {
 }
 
 const DIRECTIONS = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ouest", "Ouest", "Nord-Ouest"];
+const DIRECTIONS_AR = ["من الشمال", "من الشمال الشرقي", "من الشرق", "من الجنوب الشرقي", "من الجنوب",
+  "من الجنوب الغربي", "من الغرب", "من الشمال الغربي"];
 /** « du Nord-Est » : d'où vient le vent (ou la houle). */
 export function directionDe(deg) {
-  return deg == null ? "" : `du ${DIRECTIONS[Math.round(deg / 45) % 8]}`.replace("du Est", "d'Est").replace("du Ouest", "d'Ouest");
+  if (deg == null) return "";
+  const k = Math.round(deg / 45) % 8;
+  if (enArabe) return DIRECTIONS_AR[k];
+  return `du ${DIRECTIONS[k]}`.replace("du Est", "d'Est").replace("du Ouest", "d'Ouest");
 }
 
 /** État de la mer (échelle de Douglas) d'après la hauteur des vagues. */
 export function etatMer(m) {
   if (m == null) return "";
-  if (m < 0.1) return "calme";
-  if (m < 0.5) return "belle";
-  if (m < 1.25) return "peu agitée";
-  if (m < 2.5) return "agitée";
-  if (m < 4) return "forte";
-  return "très forte";
+  if (m < 0.1) return t("mer calme");
+  if (m < 0.5) return t("mer belle");
+  if (m < 1.25) return t("mer peu agitée");
+  if (m < 2.5) return t("mer agitée");
+  if (m < 4) return t("mer forte");
+  return t("mer très forte");
 }
 
 /** Mots simples pour le temps (codes météo internationaux WMO). */
 export function texteTemps(code) {
   if (code == null) return "";
-  if (code >= 95) return "Orage";
-  if (code >= 80) return "Averses";
-  if (code >= 71) return "Neige";
-  if (code >= 61) return "Pluie";
-  if (code >= 51) return "Bruine";
-  if (code === 45 || code === 48) return "Brouillard";
-  if (code === 3) return "Couvert";
-  if (code === 2) return "Nuageux";
-  if (code === 1) return "Peu nuageux";
-  return "Ciel clair";
+  if (code >= 95) return t("Orage");
+  if (code >= 80) return t("Averses");
+  if (code >= 71) return t("Neige");
+  if (code >= 61) return t("Pluie");
+  if (code >= 51) return t("Bruine");
+  if (code === 45 || code === 48) return t("Brouillard");
+  if (code === 3) return t("Couvert");
+  if (code === 2) return t("Nuageux");
+  if (code === 1) return t("Peu nuageux");
+  return t("Ciel clair");
 }
 export function emojiTemps(code, nuit = false) {
   if (code == null) return "·";
@@ -275,10 +284,10 @@ export function tendancePression(p, i) {
   const maintenant = p.pression[i], avant = p.pression[i - 3];
   if (maintenant == null || avant == null) return { ecart: null, texte: "" };
   const e = maintenant - avant;
-  if (e <= -3) return { ecart: e, texte: "baisse RAPIDE : mauvais temps probable", alerte: true };
-  if (e <= -1) return { ecart: e, texte: "en baisse" };
-  if (e >= 1) return { ecart: e, texte: "en hausse" };
-  return { ecart: e, texte: "stable" };
+  if (e <= -3) return { ecart: e, texte: t("baisse RAPIDE : mauvais temps probable"), alerte: true };
+  if (e <= -1) return { ecart: e, texte: t("en baisse") };
+  if (e >= 1) return { ecart: e, texte: t("en hausse") };
+  return { ecart: e, texte: t("stable") };
 }
 
 /** Pleines et basses mers (estimées) entre deux instants, d'après la courbe de niveau de la mer. */

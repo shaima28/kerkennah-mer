@@ -11,6 +11,7 @@
 // ==========================================================
 
 import { echapper } from "./ui.js";
+import { t, nomLieu } from "./langue.js";
 
 const CACHE_CARTE = "carte-kerkennah";   // même nom que dans sw.js
 
@@ -28,11 +29,11 @@ export async function chargerJSON(url) {
 function esri() {
   return L.tileLayer(
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 18, crossOrigin: true, attribution: "Imagerie © Esri, Maxar, Earthstar Geographics" });
+    { maxZoom: 18, crossOrigin: true, attribution: t("Imagerie © Esri, Maxar, Earthstar Geographics") });
 }
 function osm() {
   return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    { maxZoom: 18, crossOrigin: true, attribution: "© contributeurs OpenStreetMap" });
+    { maxZoom: 18, crossOrigin: true, attribution: t("© contributeurs OpenStreetMap") });
 }
 
 /**
@@ -72,7 +73,7 @@ export function creerFonds(meta) {
 
   if (zones.length) {
     // Sous nos tuiles, l'imagerie Esri complète au-delà de la zone (seulement avec internet)
-    fonds["Kerkennah (hors ligne)"] = L.layerGroup([
+    fonds[t("Kerkennah (hors ligne)")] = L.layerGroup([
       esri(),
       ...zones.map((z, i) => L.tileLayer(z.fond, {
         ...optionsZone(z), attribution: i === 0 ? echapper(meta.attribution) : "",
@@ -80,8 +81,8 @@ export function creerFonds(meta) {
     ]);
     profondeur = L.layerGroup(zones.map((z) => L.tileLayer(z.profondeur, optionsZone(z))));
   }
-  fonds["Satellite (internet)"] = esri();
-  fonds["Plan (internet)"] = osm();
+  fonds[t("Satellite (internet)")] = esri();
+  fonds[t("Plan (internet)")] = osm();
   return { fonds, profondeur, defaut: Object.values(fonds)[0] };
 }
 
@@ -90,10 +91,10 @@ export function creerLegende(meta) {
   const legende = L.control({ position: "bottomleft" });
   legende.onAdd = () => {
     const div = L.DomUtil.create("div", "legende");
-    div.innerHTML = `<b>Profondeur relative</b>` +
+    div.innerHTML = `<b>${t("Profondeur relative")}</b>` +
       meta.legende_profondeur.map((c) =>
-        `<div><i style="background:${c.couleur}"></i>${echapper(c.label)}</div>`).join("") +
-      `<small>Estimation satellite, pas en mètres.<br>Ne remplace pas la sonde.</small>`;
+        `<div><i style="background:${c.couleur}"></i>${echapper(t(c.label))}</div>`).join("") +
+      `<small>${t("Estimation satellite, pas en mètres.<br>Ne remplace pas la sonde.")}</small>`;
     return div;
   };
   return legende;
@@ -107,6 +108,8 @@ export function creerCoucheNoms(geojson) {
   const groupe = L.layerGroup();
   const reperes = [];
   const symboles = { phare: "✷ ", balise: "◆ ", marque: "◆ ", port: "⚓ " };
+  // Les côtes n'ont pas de nom arabe dans OSM : on reprend celui du point-étiquette de la même île
+  const arabeDe = new Map(geojson.features.filter((f) => f.properties.nom_ar).map((f) => [f.properties.nom, f.properties.nom_ar]));
 
   for (const f of geojson.features) {
     const p = f.properties;
@@ -114,7 +117,7 @@ export function creerCoucheNoms(geojson) {
       // Côte : trait blanc fin, visible même si les tuiles ne sont pas chargées
       const lignes = f.geometry.coordinates.map((l) => l.map(([lon, lat]) => [lat, lon]));
       L.polyline(lignes, { color: "#ffffff", weight: 1.5, opacity: 0.85, interactive: false }).addTo(groupe);
-      reperes.push({ nom: p.nom, categorie: p.categorie.slice(5), lignes: f.geometry.coordinates });
+      reperes.push({ nom: p.nom, nom_ar: p.nom_ar || arabeDe.get(p.nom), categorie: p.categorie.slice(5), lignes: f.geometry.coordinates });
     } else {
       const [lon, lat] = f.geometry.coordinates;
       L.marker([lat, lon], {
@@ -122,11 +125,11 @@ export function creerCoucheNoms(geojson) {
         keyboard: false,
         icon: L.divIcon({
           className: `nom-carte nom-${p.categorie}`,
-          html: `<span>${symboles[p.categorie] || ""}${echapper(p.nom)}</span>`,
+          html: `<span>${symboles[p.categorie] || ""}${echapper(nomLieu(p))}</span>`,
           iconSize: [0, 0],   // le texte est centré par le CSS
         }),
       }).addTo(groupe);
-      reperes.push({ nom: p.nom, categorie: p.categorie, lat, lon });
+      reperes.push({ nom: p.nom, nom_ar: p.nom_ar, categorie: p.categorie, lat, lon });
     }
   }
   return { couche: groupe, reperes };

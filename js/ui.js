@@ -2,6 +2,8 @@
 // ui.js — Petits outils d'interface partagés par tous les écrans
 // ==========================================================
 
+import { t } from "./langue.js";
+
 export const $ = (sel) => document.querySelector(sel);
 
 /** Protège le texte saisi avant de l'insérer dans le HTML. */
@@ -33,12 +35,12 @@ export function fermerModale() {
 }
 
 /** Confirmation avec gros boutons (remplace confirm()). */
-export function demanderConfirmation(message, texteOui = "Oui", danger = false) {
+export function demanderConfirmation(message, texteOui = t("Oui"), danger = false) {
   return new Promise((resolve) => {
     const boite = ouvrirModale(`
       <h2>${echapper(message)}</h2>
       <div class="actions">
-        <button class="btn-gros btn-discret" data-r="non">Annuler</button>
+        <button class="btn-gros btn-discret" data-r="non">${t("Annuler")}</button>
         <button class="btn-gros ${danger ? "btn-danger" : "btn-principal"}" data-r="oui">${echapper(texteOui)}</button>
       </div>`);
     boite.querySelectorAll("[data-r]").forEach((b) =>

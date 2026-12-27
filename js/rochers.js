@@ -13,6 +13,8 @@
 // est reconnu par sa position (arrondie à ~1 m), pas par son numéro.
 // ==========================================================
 
+import { t } from "./langue.js";
+
 const CLE_REPONSES = "verdictsRochers";
 
 /** Identifiant stable d'un candidat : sa position arrondie à 5 décimales (~1 m). */
@@ -46,7 +48,7 @@ export function reafficherEcartes() {
 
 /** Libellé en français pour un niveau. */
 export function libelleNiveau(niveau) {
-  return niveau === "probable" ? "Rocher probable" : "Rocher possible";
+  return niveau === "probable" ? t("Rocher probable") : t("Rocher possible");
 }
 
 /** Diamètre approximatif (m) d'une tache de surface donnée, vue comme un disque. */

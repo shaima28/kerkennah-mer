@@ -13,6 +13,7 @@
 
 import * as geo from "./geo.js";
 import { echapper, virgule } from "./ui.js";
+import { t, u } from "./langue.js";
 
 let grille = null;   // { o, s, e, n, largeur, hauteur, res, dm: Int16Array }
 
@@ -92,8 +93,10 @@ export function auBordDeLEau(lat, lon) {
 
 /** « 3,4 m » sous 10 m, « 27 m » au-delà (la précision au décimètre n'a pas de sens en profondeur). */
 export function formaterProfondeur(m) {
-  return (m < 10 ? virgule(m, 1) : String(Math.round(m))) + " m";
+  return chiffreProfondeur(m) + " " + u("m");
 }
+/** Le chiffre seul (sans l'unité), pour les « sondes » de la carte. */
+export const chiffreProfondeur = (m) => (m < 10 ? virgule(m, 1) : String(Math.round(m)));
 
 // ---------------- Lignes d'égale profondeur (isobathes) ----------------
 
@@ -123,7 +126,7 @@ export function creerCoucheIsobathes(geojson) {
     if (coords.length >= 25) {
       L.marker(coords[Math.floor(coords.length / 2)], {
         interactive: false, keyboard: false, pane: "paneSondes",
-        icon: L.divIcon({ className: "etiquette-isobathe", html: `<span>${p} m</span>`, iconSize: [0, 0] }),
+        icon: L.divIcon({ className: "etiquette-isobathe", html: `<span>${p} ${u("m")}</span>`, iconSize: [0, 0] }),
       }).addTo(groupe);
     }
   }
@@ -141,8 +144,8 @@ export function creerLegendeMetres(meta) {
     const paliers = [[2, "2"], [5, "5"], [10, "10"], [20, "20"], [50, "50"], [100, "+"]];
     div.innerHTML = `<div class="pastilles">` +
       paliers.map(([p, t]) => `<span style="border-color:${couleurIsobathe(p)}">${t}</span>`).join("") +
-      ` m ⓘ</div><small class="cache">Lignes : profondeur à marée basse (LAT).<br>Chiffres : fond lu sur la carte.<br>` +
-      `Maille ~115 m : un chenal étroit peut manquer.<br>${echapper(meta?.source || "EMODnet")}</small>`;
+      ` ${u("m")} ⓘ</div><small class="cache">${t("Lignes : profondeur à marée basse (LAT).<br>Chiffres : fond lu sur la carte.<br>Maille ~115 m : un chenal étroit peut manquer.")}<br>` +
+      `${echapper(meta?.source || "EMODnet")}</small>`;
     L.DomEvent.disableClickPropagation(div);
     div.addEventListener("click", () => div.querySelector("small").classList.toggle("cache"));
     return div;
@@ -170,7 +173,7 @@ export function creerCoucheSondes(carte) {
         if (p == null) continue;
         L.marker(ll, {
           interactive: false, keyboard: false, pane: "paneSondes",
-          icon: L.divIcon({ className: "sonde", html: `<span>${formaterProfondeur(p).replace(" m", "")}</span>`, iconSize: [0, 0] }),
+          icon: L.divIcon({ className: "sonde", html: `<span>${chiffreProfondeur(p)}</span>`, iconSize: [0, 0] }),
         }).addTo(couche);
       }
     }
@@ -184,5 +187,5 @@ export function creerCoucheSondes(carte) {
 export function texteProfondeurIci(lat, lon) {
   const p = profondeurA(lat, lon);
   const coord = geo.formaterDM(lat, lon);
-  return p == null ? `Terre ou pas de donnée · ${coord}` : `Fond ≈ ${formaterProfondeur(p)} (marée basse) · ${coord}`;
+  return p == null ? t`Terre ou pas de donnée · ${coord}` : t`Fond ≈ ${formaterProfondeur(p)} (marée basse) · ${coord}`;
 }

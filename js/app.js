@@ -13,6 +13,7 @@
 //   8. Démarrage
 // ==========================================================
 
+import { t, cle, u, langue, enArabe, langueChoisie, changerLangue, traduirePage } from "./langue.js";
 import * as db from "./db.js";
 import * as geo from "./geo.js";
 import { $, echapper, toast, ouvrirModale, fermerModale, demanderConfirmation, vibrer, lireNombre, virgule } from "./ui.js";
@@ -27,6 +28,10 @@ import { initCarnet, dessinerReleves, dessinerStats, etatSauvegarde, sauvegarder
 import { chargerGrille, grilleDisponible, profondeurA, auBordDeLEau, formaterProfondeur, creerCoucheIsobathes,
          creerLegendeMetres, creerCoucheSondes, texteProfondeurIci } from "./profondeur.js";
 
+// Textes fixes de index.html dans la langue choisie : AVANT tout le reste,
+// pour ne jamais retraduire un texte saisi par le pêcheur (nom de point…)
+traduirePage();
+
 // ----------------------------------------------------------
 // 1. CONSTANTES ET ÉTAT
 // ----------------------------------------------------------
@@ -35,16 +40,18 @@ const CENTRE_KERKENNAH = [34.72, 11.22];
 
 // Types de points. Les deux premiers servent aussi de REPÈRES dans le bandeau.
 const TYPES_POINT = {
-  port:    { label: "Port / mouillage", emoji: "⚓" },
-  repere:  { label: "Lieu nommé", emoji: "🏷️" },
-  chenal:  { label: "Chenal / passe", emoji: "🌊" },
-  danger:  { label: "Danger / haut-fond", emoji: "⚠️" },
-  charfia: { label: "Charfia", emoji: "🌴" },
-  filet:   { label: "Filet posé", emoji: "🕸️" },
-  coin:    { label: "Bon coin", emoji: "🐟" },
-  rocher:  { label: "Rocher", emoji: "🪨" },
-  autre:   { label: "Autre", emoji: "📍" },
+  port:    { label: cle("Port / mouillage"), emoji: "⚓" },
+  repere:  { label: cle("Lieu nommé"), emoji: "🏷️" },
+  chenal:  { label: cle("Chenal / passe"), emoji: "🌊" },
+  danger:  { label: cle("Danger / haut-fond"), emoji: "⚠️" },
+  charfia: { label: cle("Charfia"), emoji: "🌴" },
+  filet:   { label: cle("Filet posé"), emoji: "🕸️" },
+  coin:    { label: cle("Bon coin"), emoji: "🐟" },
+  rocher:  { label: cle("Rocher"), emoji: "🪨" },
+  autre:   { label: cle("Autre"), emoji: "📍" },
 };
+// Libellé d'un type de point dans la langue choisie
+const libelleType = (type) => t((TYPES_POINT[type] || TYPES_POINT.autre).label);
 
 const etat = {
   position: null,          // {lat, lon, precision, vitesse, cap, date}
@@ -153,13 +160,13 @@ async function installerCouches() {
     if (isobathes) creerCoucheIsobathes(isobathes).addTo(groupe);
     if (metaMetres) creerCoucheSondes(carte).addTo(groupe);
     groupe.addTo(carte);
-    superposees["Profondeurs en mètres"] = groupe;
+    superposees[t("Profondeurs en mètres")] = groupe;
     const legendeMetres = creerLegendeMetres(metaMetres).addTo(carte);
     carte.on("overlayadd", (e) => { if (e.layer === groupe) legendeMetres.addTo(carte); });
     carte.on("overlayremove", (e) => { if (e.layer === groupe) legendeMetres.remove(); });
   }
   if (profondeur) {
-    superposees["Profondeur satellite (relative)"] = profondeur;
+    superposees[t("Profondeur satellite (relative)")] = profondeur;
     const legende = creerLegende(etat.meta);
     carte.on("overlayadd", (e) => { if (e.layer === profondeur) legende.addTo(carte); });
     carte.on("overlayremove", (e) => { if (e.layer === profondeur) legende.remove(); });
@@ -167,7 +174,7 @@ async function installerCouches() {
   if (noms) {
     const { couche, reperes } = creerCoucheNoms(noms);
     couche.addTo(carte);
-    superposees["Noms et côtes"] = couche;
+    superposees[t("Noms et côtes")] = couche;
     etat.reperesCarte = reperes;
   }
   // Rochers repérés par satellite (fichier optionnel : absent = pas de couche)
@@ -175,10 +182,10 @@ async function installerCouches() {
   if (rochers?.features?.length) {
     etat.rochers = creerCoucheRochers(rochers, ouvrirFicheRocher);
     etat.rochers.couche.addTo(carte);
-    superposees["Rochers à vérifier (satellite)"] = etat.rochers.couche;
+    superposees[t("Rochers à vérifier (satellite)")] = etat.rochers.couche;
   }
-  superposees["Mes points"] = couchePoints;
-  superposees["Profondeurs notées"] = coucheProfondeursNotees;
+  superposees[t("Mes points")] = couchePoints;
+  superposees[t("Profondeurs notées")] = coucheProfondeursNotees;
   L.control.layers(fonds, superposees, { position: "topright" }).addTo(carte);
   L.control.scale({ imperial: false, position: "bottomleft" }).addTo(carte);
 
@@ -211,7 +218,7 @@ majClassesZoom();
 
 function demarrerGPS() {
   if (!("geolocation" in navigator)) {
-    $("#bandeau-principal").textContent = "GPS non disponible";
+    $("#bandeau-principal").textContent = t("GPS non disponible");
     return;
   }
   // enableHighAccuracy : vraie puce GPS (indispensable en mer, loin des antennes)
@@ -242,8 +249,8 @@ function dessinerReglageAlerte() {
   $("#case-alerte").checked = r.active;
   $("#champ-seuil-alerte").value = virgule(r.seuil);
   $("#info-alerte").textContent = grilleDisponible()
-    ? (r.active ? `Le téléphone sonne si le fond est ≤ ${virgule(r.seuil)} m.` : "Alerte désactivée.")
-    : "Profondeurs pas encore préparées : alerte impossible pour l'instant.";
+    ? (r.active ? t`Le téléphone sonne si le fond est ≤ ${virgule(r.seuil)} m.` : t("Alerte désactivée."))
+    : t("Profondeurs pas encore préparées : alerte impossible pour l'instant.");
 }
 $("#case-alerte").addEventListener("change", (e) => {
   ecrireReglage({ ...lireReglage(), active: e.target.checked });
@@ -252,14 +259,14 @@ $("#case-alerte").addEventListener("change", (e) => {
 });
 $("#champ-seuil-alerte").addEventListener("change", (e) => {
   const v = lireNombre(e.target.value);
-  if (v == null || v < 0.3 || v > 20) { toast("Seuil entre 0,3 et 20 m"); dessinerReglageAlerte(); return; }
+  if (v == null || v < 0.3 || v > 20) { toast(t("Seuil entre 0,3 et 20 m")); dessinerReglageAlerte(); return; }
   ecrireReglage({ ...lireReglage(), seuil: Math.round(v * 10) / 10 });
   dessinerReglageAlerte();
-  toast(`Alerte à ${virgule(lireReglage().seuil)} m`);
+  toast(t`Alerte à ${virgule(lireReglage().seuil)} m`);
 });
 $("#btn-tester-alerte").addEventListener("click", () => {
   sonner();
-  toast("Si tu n'entends rien : monte le volume des médias (pas celui de la sonnerie)", 5000);
+  toast(t("Si tu n'entends rien : monte le volume des médias (pas celui de la sonnerie)"), 5000);
 });
 
 async function surPosition(pos) {
@@ -286,11 +293,11 @@ async function surPosition(pos) {
 
 function surErreurGPS(err) {
   const messages = {
-    1: "GPS refusé : autorise la localisation dans Chrome",
-    2: "Position indisponible : active le GPS",
-    3: "GPS : recherche en cours…",
+    1: t("GPS refusé : autorise la localisation dans Chrome"),
+    2: t("Position indisponible : active le GPS"),
+    3: t("GPS : recherche en cours…"),
   };
-  $("#bandeau-principal").textContent = messages[err.code] || "Erreur GPS";
+  $("#bandeau-principal").textContent = messages[err.code] || t("Erreur GPS");
 }
 
 /** Bandeau : repère en mots (par défaut) ou coordonnées en degrés-minutes. */
@@ -298,13 +305,13 @@ function majBandeau() {
   const p = etat.position;
   if (!p) return;
   // Ligne 2 : précision, vitesse en nœuds (1 m/s ≈ 1,94 nœud), route suivie
-  let infos = `GPS ± ${Math.round(p.precision)} m`;
+  let infos = t`GPS ± ${Math.round(p.precision)} m`;
   // Profondeur sous le bateau, d'après la carte (à marée basse)
   const fond = profondeurA(p.lat, p.lon);
-  if (fond != null) infos = `Fond ≈ ${formaterProfondeur(fond)} · ` + infos;
+  if (fond != null) infos = t`Fond ≈ ${formaterProfondeur(fond)}` + " · " + infos;
   if (p.vitesse != null && p.vitesse > 0.3) {
-    infos += ` · ${virgule(p.vitesse * 1.94384)} nœuds`;
-    if (p.cap != null) infos += ` · route ${Math.round(p.cap)}°`;
+    infos += " · " + t`${virgule(p.vitesse * 1.94384)} nœuds`;
+    if (p.cap != null) infos += " · " + t`route ${Math.round(p.cap)}°`;
   }
 
   if (etat.affichage === "coord") {
@@ -335,7 +342,7 @@ $("#btn-centrer").addEventListener("click", () => {
   etat.suivre = true;
   majBoutonSuivre();
   if (etat.position) carte.setView([etat.position.lat, etat.position.lon], Math.max(carte.getZoom(), 13));
-  else toast("Position GPS pas encore trouvée");
+  else toast(t("Position GPS pas encore trouvée"));
 });
 // Si on fait glisser la carte avec le doigt (pour regarder ailleurs), on arrête de suivre
 carte.on("dragstart", () => { etat.suivre = false; majBoutonSuivre(); });
@@ -385,7 +392,7 @@ async function dessinerPointsCarte() {
   for (const m of await db.lireTout("profondeurs")) {
     L.marker([m.lat, m.lon], {
       pane: "paneProfondeurs", interactive: false,
-      icon: L.divIcon({ className: "marqueur-profondeur", html: virgule(m.profondeur_m) + " m", iconSize: [48, 18], iconAnchor: [24, 9] }),
+      icon: L.divIcon({ className: "marqueur-profondeur", html: virgule(m.profondeur_m) + " " + u("m"), iconSize: [48, 18], iconAnchor: [24, 9] }),
     }).addTo(coucheProfondeursNotees);
   }
   // Les ports et lieux nommés de l'utilisateur deviennent des repères du bandeau
@@ -396,24 +403,24 @@ async function dessinerPointsCarte() {
 /** Formulaire « Marquer ». emplacement = endroit choisi sur la carte (appui long), sinon le GPS. */
 function ouvrirMarquer(emplacement = null) {
   const source = emplacement || etat.position;
-  if (!source) { toast("Position GPS pas encore trouvée"); return; }
+  if (!source) { toast(t("Position GPS pas encore trouvée")); return; }
   let type = emplacement ? "repere" : "port";
   const boite = ouvrirModale(`
-    <h2>${emplacement ? "Marquer cet endroit" : "Marquer ma position"}</h2>
+    <h2>${emplacement ? t("Marquer cet endroit") : t("Marquer ma position")}</h2>
     <p class="petit coord-dm">${geo.formaterDM(source.lat, source.lon)}</p>
-    ${emplacement ? "" : `<button class="btn-gros btn-secondaire" id="btn-profondeur" style="width:100%">📏 Noter une profondeur ici</button>`}
-    <label>Type</label>
+    ${emplacement ? "" : `<button class="btn-gros btn-secondaire" id="btn-profondeur" style="width:100%">${t("📏 Noter une profondeur ici")}</button>`}
+    <label>${t("Type")}</label>
     <div class="grille-choix" id="choix-type">
-      ${Object.entries(TYPES_POINT).map(([cle, t]) =>
-        `<button data-type="${cle}" class="${cle === type ? "actif" : ""}">${t.emoji} ${t.label}</button>`).join("")}
+      ${Object.entries(TYPES_POINT).map(([code, tp]) =>
+        `<button data-type="${code}" class="${code === type ? "actif" : ""}">${tp.emoji} ${t(tp.label)}</button>`).join("")}
     </div>
-    <label for="champ-nom">Nom</label>
-    <input id="champ-nom" placeholder="ex. Port de Kraten, passe nord…">
-    <label for="champ-note">Note (facultatif)</label>
+    <label for="champ-nom">${t("Nom")}</label>
+    <input id="champ-nom" placeholder="${t("ex. Port de Kraten, passe nord…")}">
+    <label for="champ-note">${t("Note (facultatif)")}</label>
     <textarea id="champ-note" rows="2"></textarea>
     <div class="actions">
-      <button class="btn-gros btn-discret" id="annuler">Annuler</button>
-      <button class="btn-gros btn-principal" id="valider">Enregistrer</button>
+      <button class="btn-gros btn-discret" id="annuler">${t("Annuler")}</button>
+      <button class="btn-gros btn-principal" id="valider">${t("Enregistrer")}</button>
     </div>`);
 
   boite.querySelectorAll("#choix-type button").forEach((b) => b.addEventListener("click", () => {
@@ -425,7 +432,7 @@ function ouvrirMarquer(emplacement = null) {
   boite.querySelector("#valider").addEventListener("click", async () => {
     const tous = await db.lireTout("points");
     const nom = boite.querySelector("#champ-nom").value.trim() ||
-      `${TYPES_POINT[type].label} ${tous.filter((p) => p.type === type).length + 1}`;
+      `${libelleType(type)} ${tous.filter((p) => p.type === type).length + 1}`;
     await db.enregistrer("points", {
       id: db.nouvelId(), type, nom,
       note: boite.querySelector("#champ-note").value.trim(),
@@ -435,7 +442,7 @@ function ouvrirMarquer(emplacement = null) {
       creeLe: new Date().toISOString(),
       statut: type === "filet" ? "pose" : null,   // filet : heure de pose = creeLe
     });
-    fermerModale(); vibrer(); toast(`« ${nom} » enregistré`);
+    fermerModale(); vibrer(); toast(t`« ${nom} » enregistré`);
     await rafraichirTout();
   });
 }
@@ -449,19 +456,19 @@ carte.on("click", (e) => {
 
 /** Mesure de profondeur (corde / perche) : servira à calibrer la carte de profondeur. */
 function ouvrirProfondeur() {
-  if (!etat.position) { toast("Position GPS pas encore trouvée"); return; }
+  if (!etat.position) { toast(t("Position GPS pas encore trouvée")); return; }
   const boite = ouvrirModale(`
-    <h2>📏 Profondeur mesurée ici</h2>
-    <p class="petit">Corde lestée ou perche. L'heure est notée (la marée change la profondeur).</p>
+    <h2>${t("📏 Profondeur mesurée ici")}</h2>
+    <p class="petit">${t("Corde lestée ou perche. L'heure est notée (la marée change la profondeur).")}</p>
     <div class="compteur">
       <button id="moins">−</button>
       <input id="champ-prof" type="text" inputmode="decimal" value="${virgule(etat.derniereProfondeur)}">
       <button id="plus">+</button>
     </div>
-    <p class="petit" style="text-align:center">mètres</p>
+    <p class="petit" style="text-align:center">${t("mètres")}</p>
     <div class="actions">
-      <button class="btn-gros btn-discret" id="annuler">Annuler</button>
-      <button class="btn-gros btn-secondaire" id="valider">Enregistrer</button>
+      <button class="btn-gros btn-discret" id="annuler">${t("Annuler")}</button>
+      <button class="btn-gros btn-secondaire" id="valider">${t("Enregistrer")}</button>
     </div>`);
   const champ = boite.querySelector("#champ-prof");
   const ajuster = (d) => { champ.value = virgule(Math.max(0, (lireNombre(champ.value) || 0) + d)); };
@@ -470,13 +477,13 @@ function ouvrirProfondeur() {
   boite.querySelector("#annuler").addEventListener("click", fermerModale);
   boite.querySelector("#valider").addEventListener("click", async () => {
     const valeur = lireNombre(champ.value);
-    if (valeur == null || valeur < 0 || valeur > 60) { toast("Profondeur invalide"); return; }
+    if (valeur == null || valeur < 0 || valeur > 60) { toast(t("Profondeur invalide")); return; }
     etat.derniereProfondeur = valeur;
     await db.enregistrer("profondeurs", {
       id: db.nouvelId(), lat: etat.position.lat, lon: etat.position.lon,
       precision_m: Math.round(etat.position.precision), profondeur_m: valeur, date: new Date().toISOString(),
     });
-    fermerModale(); vibrer(); toast(`${virgule(valeur)} m enregistré`);
+    fermerModale(); vibrer(); toast(t`${virgule(valeur)} m enregistré`);
     await rafraichirTout();
   });
 }
@@ -492,23 +499,22 @@ function ouvrirFicheRocher(c) {
   if (etat.position) {
     const d = geo.distanceMetres(etat.position.lat, etat.position.lon, c.lat, c.lon);
     const cap = geo.capDegres(etat.position.lat, etat.position.lon, c.lat, c.lon);
-    distance = `<p><b>${geo.formaterDistance(d)}</b> · cap ${Math.round(cap)}° ${geo.pointCardinal(cap)}</p>`;
+    distance = `<p><b>${geo.formaterDistance(d)}</b> · ${t`cap ${Math.round(cap)}°`} ${geo.pointCardinal(cap)}</p>`;
   }
-  const fond = c.profondeur_m ? `fond ≈ ${formaterProfondeur(c.profondeur_m)}` : "";
+  const fond = c.profondeur_m ? t`fond ≈ ${formaterProfondeur(c.profondeur_m)}` : "";
   const boite = ouvrirModale(`
     <h2>🪨 ${libelleNiveau(c.niveau)}</h2>
-    <p class="petit">${fond}${fond ? " · " : ""}tache d'environ ${diametreApprox(c.surface_m2)} m<br>
+    <p class="petit">${fond}${fond ? " · " : ""}${t`tache d'environ ${diametreApprox(c.surface_m2)} m`}<br>
       <span class="coord-dm">${geo.formaterDM(c.lat, c.lon)}</span></p>
     ${distance}
-    <p class="petit">Tache sombre isolée dans le sable, vue par satellite. Ce peut être un rocher…
-      ou une petite touffe d'herbier : <b>à vérifier sur place</b>.</p>
+    <p class="petit">${t("Tache sombre isolée dans le sable, vue par satellite. Ce peut être un rocher… ou une petite touffe d'herbier : <b>à vérifier sur place</b>.")}</p>
     <div class="actions">
-      <button class="btn-gros btn-principal" id="oui">✔ Oui, c'est un rocher</button>
-      <button class="btn-gros btn-danger" id="non">✖ Non, rien ici</button>
+      <button class="btn-gros btn-principal" id="oui">${t("✔ Oui, c'est un rocher")}</button>
+      <button class="btn-gros btn-danger" id="non">${t("✖ Non, rien ici")}</button>
     </div>
     <div class="actions">
-      <button class="btn-gros btn-discret" id="fermer">Fermer</button>
-      <button class="btn-gros btn-secondaire" id="aller">➜ Aller</button>
+      <button class="btn-gros btn-discret" id="fermer">${t("Fermer")}</button>
+      <button class="btn-gros btn-secondaire" id="aller">${t("➜ Aller")}</button>
     </div>`);
   boite.querySelector("#fermer").addEventListener("click", fermerModale);
   boite.querySelector("#aller").addEventListener("click", () => {
@@ -517,22 +523,22 @@ function ouvrirFicheRocher(c) {
   });
   boite.querySelector("#oui").addEventListener("click", async () => {
     const tous = await db.lireTout("points");
-    const nom = `Rocher ${tous.filter((p) => p.type === "rocher").length + 1}`;
+    const nom = `${libelleType("rocher")} ${tous.filter((p) => p.type === "rocher").length + 1}`;
     await db.enregistrer("points", {
       id: db.nouvelId(), type: "rocher", nom,
-      note: "Repéré par satellite, confirmé sur place",
+      note: t("Repéré par satellite, confirmé sur place"),
       lat: c.lat, lon: c.lon, precision_m: c.precision_m || null,
       origine: "satellite", creeLe: new Date().toISOString(), statut: null,
     });
     enregistrerReponse(c.id, "oui");
     etat.rochers.redessiner();
-    fermerModale(); vibrer(); toast(`« ${nom} » ajouté à tes points`);
+    fermerModale(); vibrer(); toast(t`« ${nom} » ajouté à tes points`);
     await rafraichirTout();
   });
   boite.querySelector("#non").addEventListener("click", async () => {
     enregistrerReponse(c.id, "non");
     etat.rochers.redessiner();
-    fermerModale(); toast("Retiré de la carte");
+    fermerModale(); toast(t("Retiré de la carte"));
     dessinerInfoRochers();
   });
 }
@@ -540,28 +546,28 @@ function ouvrirFicheRocher(c) {
 async function ouvrirFichePoint(id) {
   const p = await db.lire("points", id);
   if (!p) return;
-  const t = TYPES_POINT[p.type] || TYPES_POINT.autre;
+  const tp = TYPES_POINT[p.type] || TYPES_POINT.autre;
   let distance = "";
   if (etat.position) {
     const d = geo.distanceMetres(etat.position.lat, etat.position.lon, p.lat, p.lon);
     const cap = geo.capDegres(etat.position.lat, etat.position.lon, p.lat, p.lon);
-    distance = `<p><b>${geo.formaterDistance(d)}</b> · cap ${Math.round(cap)}° ${geo.pointCardinal(cap)}</p>`;
+    distance = `<p><b>${geo.formaterDistance(d)}</b> · ${t`cap ${Math.round(cap)}°`} ${geo.pointCardinal(cap)}</p>`;
   }
   const boite = ouvrirModale(`
-    <h2>${t.emoji} ${echapper(p.nom)}</h2>
-    <p class="petit">${t.label}<br><span class="coord-dm">${geo.formaterDM(p.lat, p.lon)}</span></p>
+    <h2>${tp.emoji} ${echapper(p.nom)}</h2>
+    <p class="petit">${t(tp.label)}<br><span class="coord-dm">${geo.formaterDM(p.lat, p.lon)}</span></p>
     ${distance}
-    <label for="champ-nom">Nom</label>
+    <label for="champ-nom">${t("Nom")}</label>
     <input id="champ-nom" value="${echapper(p.nom)}">
-    <label for="champ-note">Note</label>
+    <label for="champ-note">${t("Note")}</label>
     <textarea id="champ-note" rows="2">${echapper(p.note)}</textarea>
     <div class="actions">
-      <button class="btn-gros btn-secondaire" id="aller">➜ Aller</button>
-      <button class="btn-gros btn-principal" id="sauver">Enregistrer</button>
+      <button class="btn-gros btn-secondaire" id="aller">${t("➜ Aller")}</button>
+      <button class="btn-gros btn-principal" id="sauver">${t("Enregistrer")}</button>
     </div>
     <div class="actions">
-      <button class="btn-gros btn-discret" id="fermer">Fermer</button>
-      <button class="btn-gros btn-danger" id="suppr">Supprimer</button>
+      <button class="btn-gros btn-discret" id="fermer">${t("Fermer")}</button>
+      <button class="btn-gros btn-danger" id="suppr">${t("Supprimer")}</button>
     </div>`);
   boite.querySelector("#fermer").addEventListener("click", fermerModale);
   boite.querySelector("#aller").addEventListener("click", () => {
@@ -572,11 +578,11 @@ async function ouvrirFichePoint(id) {
     p.nom = boite.querySelector("#champ-nom").value.trim() || p.nom;
     p.note = boite.querySelector("#champ-note").value.trim();
     await db.enregistrer("points", p);
-    fermerModale(); toast("Modifié");
+    fermerModale(); toast(t("Modifié"));
     await rafraichirTout();
   });
   boite.querySelector("#suppr").addEventListener("click", async () => {
-    if (await demanderConfirmation(`Supprimer « ${p.nom} » ?`, "Supprimer", true)) {
+    if (await demanderConfirmation(t`Supprimer « ${p.nom} » ?`, t("Supprimer"), true)) {
       await db.supprimer("points", p.id);
       await rafraichirTout();
     }
@@ -632,7 +638,7 @@ function mettreAJourNavigation() {
   const nav = etat.nav;
   if (!nav) return;
   const p = etat.position;
-  if (!p) { $("#nav-distance").textContent = "GPS…"; return; }
+  if (!p) { $("#nav-distance").textContent = t("GPS…"); return; }
   const dist = (w) => geo.distanceMetres(p.lat, p.lon, w.lat, w.lon);
   const dernier = nav.wps.length - 1;
 
@@ -652,19 +658,19 @@ function mettreAJourNavigation() {
 
   // Orientation de la flèche : boussole > route du bateau > nord en haut
   // Sans boussole ni route GPS : flèche orientée par rapport à la CARTE (qui peut être tournée)
-  let rotation = cap + rotationCarte(), reference = rotationCarte() ? "selon la carte" : "nord en haut";
-  if (etat.capBoussole != null) { rotation = cap - etat.capBoussole; reference = "boussole"; }
-  else if (p.cap != null && p.vitesse > 1) { rotation = cap - p.cap; reference = "route du bateau"; }
+  let rotation = cap + rotationCarte(), reference = rotationCarte() ? t("selon la carte") : t("nord en haut");
+  if (etat.capBoussole != null) { rotation = cap - etat.capBoussole; reference = t("boussole"); }
+  else if (p.cap != null && p.vitesse > 1) { rotation = cap - p.cap; reference = t("route du bateau"); }
   $("#nav-fleche").style.transform = `rotate(${rotation}deg)`;
   $("#nav-distance").textContent = geo.formaterDistance(restant);
-  $("#nav-cap").textContent = `Cap ${Math.round(cap)}° ${geo.pointCardinal(cap)} · ${reference}` +
-    (nav.wps.length > 1 ? ` · étape ${nav.i + 1}/${nav.wps.length}` : "");
+  $("#nav-cap").textContent = `${t`Cap ${Math.round(cap)}°`} ${geo.pointCardinal(cap)} · ${reference}` +
+    (nav.wps.length > 1 ? " · " + t`étape ${nav.i + 1}/${nav.wps.length}` : "");
 
   const seuil = Math.max(20, p.precision);
   if (nav.i === dernier && dist(cible) < seuil && !dejaArrive) {
     dejaArrive = true;
     vibrer([200, 100, 200]);
-    toast(`Arrivé : ${nav.nom}`);
+    toast(t`Arrivé : ${nav.nom}`);
   }
 }
 
@@ -688,9 +694,9 @@ function activerBoussole() {
 function suivreTrace(trace, sens) {
   const pts = sens === "retour" ? [...trace.points].reverse() : trace.points;
   const wps = geo.pointsDePassage(pts, 80);
-  if (wps.length < 2) { toast("Trajet trop court"); return; }
+  if (wps.length < 2) { toast(t("Trajet trop court")); return; }
   demarrerNavigation({
-    nom: sens === "retour" ? "↩ Retour par le même chemin" : "➜ Même chemin qu'à la sortie du " + geo.formaterDate(trace.debut),
+    nom: sens === "retour" ? t("↩ Retour par le même chemin") : t`➜ Même chemin qu'à la sortie du ${geo.formaterDate(trace.debut)}`,
     wps, mode: "trace",
   });
 }
@@ -703,10 +709,10 @@ function majBoutonsSortie() {
   const b = $("#btn-sortie");
   if (enregistreur.actif) {
     const km = geo.longueurTrace(enregistreur.points) / 1000;
-    b.textContent = `■ Fin (${virgule(km)} km)`;
+    b.textContent = t`■ Fin (${virgule(km)} km)`;
     b.classList.replace("btn-vert", "btn-rouge");
   } else {
-    b.textContent = "▶ Sortie";
+    b.textContent = t("▶ Sortie");
     b.classList.replace("btn-rouge", "btn-vert");
   }
   $("#btn-retour").classList.toggle("cache", !(enregistreur.actif && enregistreur.points.length >= 2));
@@ -718,12 +724,12 @@ $("#btn-sortie").addEventListener("click", async () => {
     if (etat.position) await enregistreur.ajouter(etat.position);
     ligneTrajet.setLatLngs([]);
     garderEcranAllume(true);
-    toast("Sortie commencée : le trajet est enregistré. Garde l'app ouverte.", 4000);
+    toast(t("Sortie commencée : le trajet est enregistré. Garde l'app ouverte."), 4000);
   } else {
-    if (!(await demanderConfirmation("Terminer la sortie ?", "Terminer"))) return;
+    if (!(await demanderConfirmation(t("Terminer la sortie ?"), t("Terminer")))) return;
     const trace = await enregistreur.arreter();
     if (!etat.nav) garderEcranAllume(false);
-    toast(trace ? `Sortie enregistrée : ${geo.formaterDistance(geo.longueurTrace(trace.points))}` : "Sortie trop courte, non gardée");
+    toast(trace ? t`Sortie enregistrée : ${geo.formaterDistance(geo.longueurTrace(trace.points))}` : t("Sortie trop courte, non gardée"));
     ligneTrajet.setLatLngs([]);
     await rafraichirTout();
   }
@@ -738,7 +744,7 @@ $("#btn-retour").addEventListener("click", () => {
 // 7. ÉCRANS POINTS, SORTIES, PLUS
 // ----------------------------------------------------------
 
-const FILTRES = { tous: "Tous", ...Object.fromEntries(Object.entries(TYPES_POINT).map(([k, t]) => [k, `${t.emoji} ${t.label}`])) };
+const FILTRES = { tous: t("Tous"), ...Object.fromEntries(Object.entries(TYPES_POINT).map(([k, tp]) => [k, `${tp.emoji} ${t(tp.label)}`])) };
 
 function dessinerFiltres() {
   $("#filtres-points").innerHTML = Object.entries(FILTRES).map(([k, l]) =>
@@ -760,17 +766,17 @@ async function dessinerListePoints() {
   }
   const ul = $("#liste-points");
   if (!points.length) {
-    ul.innerHTML = `<li class="vide">Aucun point. Sur la carte : « Marquer », ou appui long sur un endroit.</li>`;
+    ul.innerHTML = `<li class="vide">${t("Aucun point. Sur la carte : « Marquer », ou appui long sur un endroit.")}</li>`;
     return;
   }
   ul.innerHTML = points.map((p) => {
-    const t = TYPES_POINT[p.type] || TYPES_POINT.autre;
-    let sous = t.label;
+    const tp = TYPES_POINT[p.type] || TYPES_POINT.autre;
+    let sous = t(tp.label);
     if (p._d != null) sous += ` · ${geo.formaterDistance(p._d)} ${geo.pointCardinal(geo.capDegres(pos.lat, pos.lon, p.lat, p.lon))}`;
-    if (p.type === "filet") sous += p.statut === "pose" ? " · 🟢 en mer" : " · relevé";
-    return `<li data-id="${p.id}"><span class="pastille">${t.emoji}</span>
+    if (p.type === "filet") sous += " · " + (p.statut === "pose" ? t("🟢 en mer") : t("relevé"));
+    return `<li data-id="${p.id}"><span class="pastille">${tp.emoji}</span>
       <div class="infos"><div class="titre">${echapper(p.nom)}</div><div class="sous-titre">${sous}</div></div>
-      <button class="btn-gros btn-secondaire" data-aller="${p.id}">➜</button></li>`;
+      <button class="btn-gros btn-secondaire" data-aller="${p.id}">${enArabe ? "⬅" : "➜"}</button></li>`;
   }).join("");
   ul.querySelectorAll("li[data-id]").forEach((li) => li.addEventListener("click", (e) => {
     if (!e.target.closest("[data-aller]")) ouvrirFichePoint(li.dataset.id);
@@ -783,22 +789,22 @@ async function dessinerListePoints() {
 
 async function dessinerSorties() {
   const traces = (await db.lireTout("traces"))
-    .filter((t) => t.fin)   // la sortie en cours n'apparaît pas ici
+    .filter((tr) => tr.fin)   // la sortie en cours n'apparaît pas ici
     .sort((a, b) => b.debut.localeCompare(a.debut));
   const ul = $("#liste-sorties");
   if (!traces.length) {
-    ul.innerHTML = `<li class="vide">Aucune sortie enregistrée.<br>Sur la carte, appuie sur « ▶ Sortie » en partant.</li>`;
+    ul.innerHTML = `<li class="vide">${t("Aucune sortie enregistrée.<br>Sur la carte, appuie sur « ▶ Sortie » en partant.")}</li>`;
     return;
   }
-  ul.innerHTML = traces.map((t) => `
-    <li data-id="${t.id}">
+  ul.innerHTML = traces.map((tr) => `
+    <li data-id="${tr.id}">
       <div class="infos">
-        <div class="titre">${geo.formaterDate(t.debut)} · ${geo.formaterDistance(geo.longueurTrace(t.points))}</div>
-        <div class="sous-titre">Durée ${geo.formaterDuree(t.debut, t.fin)}</div>
+        <div class="titre">${geo.formaterDate(tr.debut)} · ${geo.formaterDistance(geo.longueurTrace(tr.points))}</div>
+        <div class="sous-titre">${t`Durée ${geo.formaterDuree(tr.debut, tr.fin)}`}</div>
         <div class="boutons-ligne">
-          <button class="btn-gros btn-discret" data-action="voir">👁 Voir</button>
-          <button class="btn-gros btn-secondaire" data-action="retour">↩ Retour</button>
-          <button class="btn-gros btn-principal" data-action="refaire">➜ Refaire</button>
+          <button class="btn-gros btn-discret" data-action="voir">${t("👁 Voir")}</button>
+          <button class="btn-gros btn-secondaire" data-action="retour">${t("↩ Retour")}</button>
+          <button class="btn-gros btn-principal" data-action="refaire">${t("➜ Refaire")}</button>
           <button class="btn-petit" data-action="suppr">🗑</button>
         </div>
       </div>
@@ -813,7 +819,7 @@ async function dessinerSorties() {
     } else if (action === "retour" || action === "refaire") {
       ligneSortieAffichee.setLatLngs(trace.points.map((p) => [p[0], p[1]]));
       suivreTrace(trace, action === "retour" ? "retour" : "aller");
-    } else if (action === "suppr" && await demanderConfirmation("Supprimer cette sortie ?", "Supprimer", true)) {
+    } else if (action === "suppr" && await demanderConfirmation(t("Supprimer cette sortie ?"), t("Supprimer"), true)) {
       await db.supprimer("traces", trace.id);
       ligneSortieAffichee.setLatLngs([]);
       await dessinerSorties();
@@ -826,8 +832,7 @@ function dessinerInfoCarte() {
   const m = etat.meta;
   const bouton = $("#btn-telecharger-carte");
   if (!m) {
-    $("#info-carte").textContent = "La carte Kerkennah n'est pas encore préparée (voir README, preparer_carte.py). " +
-      "En attendant, la carte satellite internet est utilisée.";
+    $("#info-carte").textContent = t("La carte Kerkennah n'est pas encore préparée (voir README, preparer_carte.py). En attendant, la carte satellite internet est utilisée.");
     bouton.classList.add("cache");
     $("#alerte-carte").classList.add("cache");
     return;
@@ -835,11 +840,11 @@ function dessinerInfoCarte() {
   const n = nombreTuiles(m);
   const ok = carteDejaTelechargee(m);
   $("#alerte-carte").classList.toggle("cache", ok);
-  $("#info-carte").innerHTML = `Image satellite du ${m.dates_images.join(", ")} · ${n} morceaux · ${virgule(m.taille_mo)} Mo<br>` +
-    (ok ? "✅ Déjà téléchargée sur ce téléphone : utilisable en mer." :
-      "⚠ Pas encore téléchargée : fais-le à la maison avec le wifi.");
+  $("#info-carte").innerHTML = t`Image satellite du ${m.dates_images.join(", ")} · ${n} morceaux · ${virgule(m.taille_mo)} Mo` + "<br>" +
+    (ok ? t("✅ Déjà téléchargée sur ce téléphone : utilisable en mer.") :
+      t("⚠ Pas encore téléchargée : fais-le à la maison avec le wifi."));
   bouton.classList.remove("cache");
-  bouton.textContent = ok ? "⟳ Vérifier / compléter le téléchargement" : "⬇ Télécharger la carte pour la mer";
+  bouton.textContent = ok ? t("⟳ Vérifier / compléter le téléchargement") : t("⬇ Télécharger la carte pour la mer");
 }
 
 /** Onglet Plus : bilan des rochers repérés par satellite. */
@@ -849,14 +854,14 @@ function dessinerInfoRochers() {
   bloc.classList.remove("cache");
   const n = etat.rochers.compter();
   $("#info-rochers").innerHTML =
-    `${n.aVerifier} à vérifier (dont ${n.probables} probables) · ${n.confirmes} confirmés · ${n.ecartes} écartés`;
+    t`${n.aVerifier} à vérifier (dont ${n.probables} probables) · ${n.confirmes} confirmés · ${n.ecartes} écartés`;
   $("#btn-reafficher-rochers").classList.toggle("cache", n.ecartes === 0);
 }
 $("#btn-reafficher-rochers").addEventListener("click", () => {
   const n = reafficherEcartes();
   etat.rochers?.redessiner();
   dessinerInfoRochers();
-  toast(`${n} rocher${n > 1 ? "s" : ""} remis sur la carte`);
+  toast(n > 1 ? t`${n} rochers remis sur la carte` : t`${n} rocher remis sur la carte`);
 });
 
 // Bandeau d'alerte sur la carte : toucher → onglet Plus
@@ -866,12 +871,12 @@ $("#btn-telecharger-carte").addEventListener("click", async (e) => {
   const bouton = e.currentTarget;
   bouton.disabled = true;
   const { total, erreurs } = await telechargerCarte(etat.meta, (fait, tot) => {
-    $("#progres-carte").textContent = `Téléchargement : ${Math.round((100 * fait) / tot)} % (${fait}/${tot})`;
+    $("#progres-carte").textContent = t`Téléchargement : ${Math.round((100 * fait) / tot)} % (${fait}/${tot})`;
   });
   bouton.disabled = false;
   $("#progres-carte").textContent = erreurs
-    ? `${erreurs} morceaux sur ${total} n'ont pas pu être téléchargés : relance avec une meilleure connexion.`
-    : "Carte prête pour la mer ✅";
+    ? t`${erreurs} morceaux sur ${total} n'ont pas pu être téléchargés : relance avec une meilleure connexion.`
+    : t("Carte prête pour la mer ✅");
   dessinerInfoCarte();
 });
 
@@ -919,33 +924,32 @@ async function protectionAccordee() {
 }
 
 function depuisQuand(iso) {
-  if (!iso) return "jamais";
+  if (!iso) return t("jamais");
   const jours = Math.floor((Date.now() - new Date(iso)) / 86400000);
-  return jours === 0 ? "aujourd'hui" : jours === 1 ? "hier" : `il y a ${jours} jours`;
+  return jours === 0 ? t("aujourd'hui") : jours === 1 ? t("hier") : t`il y a ${jours} jours`;
 }
 
 function detailNouveautes(n) {
   const morceaux = [];
-  if (n.points) morceaux.push(`${n.points} point${n.points > 1 ? "s" : ""}`);
-  if (n.sorties) morceaux.push(`${n.sorties} sortie${n.sorties > 1 ? "s" : ""}`);
-  if (n.releves) morceaux.push(`${n.releves} relève${n.releves > 1 ? "s" : ""}`);
-  return morceaux.join(", ");
+  if (n.points) morceaux.push(n.points > 1 ? t`${n.points} points` : t`${n.points} point`);
+  if (n.sorties) morceaux.push(n.sorties > 1 ? t`${n.sorties} sorties` : t`${n.sorties} sortie`);
+  if (n.releves) morceaux.push(n.releves > 1 ? t`${n.releves} relèves` : t`${n.releves} relève`);
+  return morceaux.join(t(", "));
 }
 
 /** Onglet Plus : protection + état de la sauvegarde. */
 async function dessinerSecurite() {
   const protege = await protectionAccordee();
   $("#info-protection").innerHTML = protege === true
-    ? "✅ <b>Données protégées</b> : le téléphone ne les effacera pas tout seul."
+    ? t("✅ <b>Données protégées</b> : le téléphone ne les effacera pas tout seul.")
     : protege === false
-      ? "⚠️ <b>Données NON protégées</b> : si le téléphone manque de place, il peut les effacer. "
-        + "Installe l'app sur l'écran d'accueil (menu ⋮ de Chrome → « Installer l'application » ou "
-        + "« Ajouter à l'écran d'accueil »), puis ouvre-la toujours depuis cette icône."
-      : "Protection des données : inconnue sur ce téléphone.";
+      ? t("⚠️ <b>Données NON protégées</b> : si le téléphone manque de place, il peut les effacer. Installe l'app sur l'écran d'accueil (menu ⋮ de Chrome → « Installer l'application » ou « Ajouter à l'écran d'accueil »), puis ouvre-la toujours depuis cette icône.")
+      : t("Protection des données : inconnue sur ce téléphone.");
   const n = await etatSauvegarde();
-  $("#info-sauvegarde").innerHTML = `Dernière sauvegarde : <b>${depuisQuand(n.derniere)}</b>`
-    + (n.total ? ` · <b>${n.total}</b> nouveauté${n.total > 1 ? "s" : ""} non sauvegardée${n.total > 1 ? "s" : ""} (${detailNouveautes(n)})`
-               : n.derniere ? " · tout est sauvegardé" : " · rien à sauvegarder pour l'instant");
+  $("#info-sauvegarde").innerHTML = t`Dernière sauvegarde : <b>${depuisQuand(n.derniere)}</b>`
+    + (n.total ? " · " + (n.total > 1 ? t`<b>${n.total}</b> nouveautés non sauvegardées (${detailNouveautes(n)})`
+                                      : t`<b>${n.total}</b> nouveauté non sauvegardée (${detailNouveautes(n)})`)
+               : " · " + (n.derniere ? t("tout est sauvegardé") : t("rien à sauvegarder pour l'instant")));
 }
 
 $("#btn-sauvegarde-haut").addEventListener("click", () => sauvegarder());
@@ -963,14 +967,13 @@ async function rappelerSauvegarde() {
   try { localStorage.setItem(CLE_DERNIER_RAPPEL, new Date().toISOString()); } catch { /* rien */ }
 
   const boite = ouvrirModale(`
-    <h2>💾 Pense à sauvegarder</h2>
-    <p><b>${detailNouveautes(n)}</b> ne ${n.total > 1 ? "sont" : "est"} pas encore dans une sauvegarde
-      (dernière sauvegarde : ${depuisQuand(n.derniere)}).</p>
-    <p class="petit">Tes points ne sont que dans ce téléphone. S'il est perdu, cassé ou vidé,
-      seule une sauvegarde permet de les récupérer. Envoie-toi le fichier sur WhatsApp ou Drive.</p>
+    <h2>${t("💾 Pense à sauvegarder")}</h2>
+    <p>${n.total > 1 ? t`<b>${detailNouveautes(n)}</b> ne sont pas encore dans une sauvegarde (dernière sauvegarde : ${depuisQuand(n.derniere)}).`
+                     : t`<b>${detailNouveautes(n)}</b> n'est pas encore dans une sauvegarde (dernière sauvegarde : ${depuisQuand(n.derniere)}).`}</p>
+    <p class="petit">${t("Tes points ne sont que dans ce téléphone. S'il est perdu, cassé ou vidé, seule une sauvegarde permet de les récupérer. Envoie-toi le fichier sur WhatsApp ou Drive.")}</p>
     <div class="actions">
-      <button class="btn-gros btn-discret" id="plus-tard">Plus tard</button>
-      <button class="btn-gros btn-principal" id="sauver">💾 Sauvegarder</button>
+      <button class="btn-gros btn-discret" id="plus-tard">${t("Plus tard")}</button>
+      <button class="btn-gros btn-principal" id="sauver">${t("💾 Sauvegarder")}</button>
     </div>`);
   boite.querySelector("#plus-tard").addEventListener("click", fermerModale);
   boite.querySelector("#sauver").addEventListener("click", async () => {
@@ -1007,7 +1010,7 @@ function verifierDangerMeteo() {
   if (deja === d.cle) return;
   try { localStorage.setItem(CLE_ALERTE_METEO, d.cle); } catch { /* rien */ }
   vibrer([300, 150, 300]);
-  toast(`⚠ Météo : ${d.texte}`, 9000);
+  toast(t`⚠ Météo : ${d.texte}`, 9000);
 }
 
 /** Plus → Affichage : Auto / Clair / Sombre. */
@@ -1021,11 +1024,37 @@ document.querySelectorAll("#choix-theme button").forEach((b) => b.addEventListen
   majChoixTheme();
 }));
 
+/** Plus → Affichage : Français / العربية. Changer de langue recharge l'app. */
+function majChoixLangue() {
+  document.querySelectorAll("#choix-langue button").forEach((b) => b.classList.toggle("actif", b.dataset.langue === langue));
+}
+document.querySelectorAll("#choix-langue button").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.langue !== langue) changerLangue(b.dataset.langue);
+}));
+
+/** Première ouverture (ou première fois après la mise à jour) : on demande la langue, dans les deux langues. */
+function demanderLangue() {
+  if (langueChoisie()) return;
+  const boite = ouvrirModale(`
+    <h2 style="text-align:center">Langue · اللغة</h2>
+    <div class="actions">
+      <button class="btn-gros btn-principal" data-l="fr">Français</button>
+      <button class="btn-gros btn-principal" data-l="ar" lang="ar">العربية</button>
+    </div>
+    <p class="petit" style="text-align:center">Modifiable dans Plus → Affichage<br>
+      <span lang="ar" dir="rtl">يمكن تغييرها لاحقًا من «المزيد ← العرض»</span></p>`);
+  boite.querySelectorAll("[data-l]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.l === "ar") changerLangue("ar");          // recharge l'app en arabe
+    else { try { localStorage.setItem("langue", "fr"); } catch { /* rien */ } fermerModale(); }
+  }));
+}
+
 async function demarrer() {
   // Le code s'est chargé : on désactive le filet de sécurité de index.html
   window.__appDemarree = true;
   demarrerTheme(positionSimple);
   majChoixTheme();
+  majChoixLangue();
   await installerCouches();
   initMeteo({
     position: positionSimple,
@@ -1038,7 +1067,7 @@ async function demarrer() {
   if (await enregistreur.reprendre()) {
     ligneTrajet.setLatLngs(enregistreur.points.map((p) => [p[0], p[1]]));
     garderEcranAllume(true);
-    toast("Sortie en cours reprise");
+    toast(t("Sortie en cours reprise"));
   }
   majBoutonsSortie();
   await rafraichirTout();
@@ -1048,7 +1077,9 @@ async function demarrer() {
   activerBoussole();
   demarrerGPS();
   await dessinerSecurite();   // demande aussi la protection des données au téléphone
-  setTimeout(rappelerSauvegarde, 4000);   // après l'affichage de la carte et la 1re position
+  demanderLangue();
+  // Rappel de sauvegarde après l'affichage de la carte et la 1re position (pas par-dessus le choix de langue)
+  setTimeout(() => { if (langueChoisie()) rappelerSauvegarde(); }, 4000);
   // Météo : pastille tout de suite (prévision gardée), mise à jour si internet,
   // puis contrôle toutes les 10 minutes (heure qui avance, bateau qui bouge)
   majPuceMeteo();

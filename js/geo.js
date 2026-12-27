@@ -4,6 +4,8 @@
 // Tout est calculé sur le téléphone : ça marche hors ligne.
 // ==========================================================
 
+import { u, enArabe, gaucheADroite } from "./langue.js";
+
 const RAYON_TERRE_M = 6371000;
 const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
@@ -30,19 +32,23 @@ export function capDegres(lat1, lon1, lat2, lon2) {
 
 /** Point cardinal court : N, NE, E… */
 export function pointCardinal(cap) {
-  return ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(cap / 45) % 8];
+  const fr = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+  const ar = ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"];
+  return (enArabe ? ar : fr)[Math.round(cap / 45) % 8];
 }
 
 /** Direction en toutes lettres, pour les phrases : « au nord-est ». */
 export function directionEnMots(cap) {
+  // En arabe : « 1,2 كم شمال شرق X » (= au nord-est de X)
+  if (enArabe) return pointCardinal(cap);
   return ["au nord", "au nord-est", "à l'est", "au sud-est", "au sud", "au sud-ouest",
     "à l'ouest", "au nord-ouest"][Math.round(cap / 45) % 8];
 }
 
 /** « 350 m » ou « 2,4 km ». */
 export function formaterDistance(metres) {
-  if (metres < 1000) return Math.round(metres) + " m";
-  return (metres / 1000).toFixed(1).replace(".", ",") + " km";
+  if (metres < 1000) return Math.round(metres) + " " + u("m");
+  return (metres / 1000).toFixed(1).replace(".", ",") + " " + u("km");
 }
 
 /** Coordonnées décimales : « 34.71234, 11.18765 » (5 décimales ≈ 1 m). */
@@ -61,7 +67,7 @@ export function formaterDM(lat, lon) {
     const m = ((a - d) * 60).toFixed(3).replace(".", ",");
     return `${d}°${m.padStart(6, "0")}' ${v >= 0 ? pos : neg}`;
   };
-  return `${dm(lat, "N", "S")}  ${dm(lon, "E", "O")}`;
+  return gaucheADroite(`${dm(lat, "N", "S")}  ${dm(lon, "E", "O")}`);
 }
 
 /** « 11/12 17:05 » */
@@ -74,8 +80,8 @@ export function formaterDate(iso) {
 /** « 5 h 20 » */
 export function formaterDuree(isoDebut, isoFin) {
   const minutes = Math.round((new Date(isoFin) - new Date(isoDebut)) / 60000);
-  if (minutes < 60) return minutes + " min";
-  return Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0");
+  if (minutes < 60) return minutes + " " + u("min");
+  return Math.floor(minutes / 60) + " " + u("h") + " " + String(minutes % 60).padStart(2, "0");
 }
 
 // ----------------------------------------------------------

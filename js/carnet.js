@@ -11,13 +11,16 @@ import {
   $, echapper, toast, ouvrirModale, fermerModale, demanderConfirmation,
   maintenantLocal, vibrer, lireNombre, virgule,
 } from "./ui.js";
+import { t, cle, u } from "./langue.js";
 
+// Espèces et types de filet : ENREGISTRÉS en français (fichiers CSV identiques quelle que soit
+// la langue), AFFICHÉS dans la langue choisie avec t().
 const ESPECES = [
-  "Seiche", "Poulpe", "Calamar", "Crevette", "Sar", "Daurade", "Loup (bar)",
-  "Rouget", "Mulet", "Saupe", "Pageot", "Sole", "Marbré", "Bogue",
-  "Raie", "Crabe bleu", "Autre",
+  cle("Seiche"), cle("Poulpe"), cle("Calamar"), cle("Crevette"), cle("Sar"), cle("Daurade"), cle("Loup (bar)"),
+  cle("Rouget"), cle("Mulet"), cle("Saupe"), cle("Pageot"), cle("Sole"), cle("Marbré"), cle("Bogue"),
+  cle("Raie"), cle("Crabe bleu"), cle("Autre"),
 ];
-const TYPES_FILET = ["Trémail", "Filet maillant", "Monofilament", "Filet à seiche"];
+const TYPES_FILET = [cle("Trémail"), cle("Filet maillant"), cle("Monofilament"), cle("Filet à seiche")];
 
 let ctx = null;   // { position: () => pos|null, rafraichir: async () => void }
 
@@ -35,9 +38,9 @@ export function initCarnet(contexte) {
 
 function ligneCaptureHTML() {
   return `<div class="ligne-capture">
-    <select class="espece">${ESPECES.map((e) => `<option>${e}</option>`).join("")}</select>
-    <input class="kg" type="text" inputmode="decimal" placeholder="kg">
-    <button class="btn-petit retirer" title="Retirer">✕</button>
+    <select class="espece">${ESPECES.map((e) => `<option value="${e}">${t(e)}</option>`).join("")}</select>
+    <input class="kg" type="text" inputmode="decimal" placeholder="${u("kg")}">
+    <button class="btn-petit retirer" title="${t("Retirer")}">✕</button>
   </div>`;
 }
 
@@ -59,36 +62,36 @@ function lireCaptures(boite) {
     .filter((c) => c.kg != null && c.kg >= 0);
 }
 
-const champsCommuns = `
-  <label>Prises</label>
+const champsCommuns = () => `
+  <label>${t("Prises")}</label>
   <div id="captures">${ligneCaptureHTML()}</div>
-  <button class="btn-gros btn-discret" id="ajouter-espece">+ espèce</button>
-  <label for="champ-note">Note (facultatif)</label>
-  <textarea id="champ-note" rows="2" placeholder="vent, état de la mer…"></textarea>
+  <button class="btn-gros btn-discret" id="ajouter-espece">${t("+ espèce")}</button>
+  <label for="champ-note">${t("Note (facultatif)")}</label>
+  <textarea id="champ-note" rows="2" placeholder="${t("vent, état de la mer…")}"></textarea>
   <div class="actions">
-    <button class="btn-gros btn-discret" id="annuler">Annuler</button>
-    <button class="btn-gros btn-principal" id="valider">Enregistrer</button>
+    <button class="btn-gros btn-discret" id="annuler">${t("Annuler")}</button>
+    <button class="btn-gros btn-principal" id="valider">${t("Enregistrer")}</button>
   </div>`;
 
 async function confirmerSiVide(captures) {
   return captures.length > 0 ||
-    demanderConfirmation("Aucune prise saisie. Enregistrer quand même (relève vide) ?");
+    demanderConfirmation(t("Aucune prise saisie. Enregistrer quand même (relève vide) ?"));
 }
 
 /** Relève de CHARFIA : emplacement fixe. */
 async function ouvrirReleveCharfia() {
   const charfias = (await db.lireTout("points")).filter((p) => p.type === "charfia");
   if (charfias.length === 0) {
-    toast("Ajoute d'abord ta charfia : Carte → Marquer → Charfia");
+    toast(t("Ajoute d'abord ta charfia : Carte → Marquer → Charfia"));
     return;
   }
   const boite = ouvrirModale(`
-    <h2>🌴 Relève de charfia</h2>
-    <label for="champ-point">Charfia</label>
+    <h2>${t("🌴 Relève de charfia")}</h2>
+    <label for="champ-point">${t("Charfia")}</label>
     <select id="champ-point">${charfias.map((c) => `<option value="${c.id}">${echapper(c.nom)}</option>`).join("")}</select>
-    <label for="champ-date">Date et heure de la relève</label>
+    <label for="champ-date">${t("Date et heure de la relève")}</label>
     <input id="champ-date" type="datetime-local" value="${maintenantLocal()}">
-    ${champsCommuns}`);
+    ${champsCommuns()}`);
   brancherCaptures(boite);
   boite.querySelector("#annuler").addEventListener("click", fermerModale);
   boite.querySelector("#valider").addEventListener("click", async () => {
@@ -102,7 +105,7 @@ async function ouvrirReleveCharfia() {
       lat: point.lat, lon: point.lon, datePose: null, dateReleve,
       typeFilet: null, longueur_m: null, captures, note, creeLe: new Date().toISOString(),
     });
-    fermerModale(); vibrer(); toast("Relève enregistrée");
+    fermerModale(); vibrer(); toast(t("Relève enregistrée"));
     await ctx.rafraichir();
   });
 }
@@ -113,22 +116,22 @@ async function ouvrirReleveFilet() {
     .filter((p) => p.type === "filet" && p.statut === "pose")
     .sort((a, b) => b.creeLe.localeCompare(a.creeLe));
   const boite = ouvrirModale(`
-    <h2>🕸️ Relève de filet</h2>
-    <label for="champ-point">Quel filet ?</label>
+    <h2>${t("🕸️ Relève de filet")}</h2>
+    <label for="champ-point">${t("Quel filet ?")}</label>
     <select id="champ-point">
-      ${filets.map((f) => `<option value="${f.id}">${echapper(f.nom)} (posé ${geo.formaterDate(f.creeLe)})</option>`).join("")}
-      <option value="">— Pose non marquée : utiliser ma position actuelle —</option>
+      ${filets.map((f) => `<option value="${f.id}">${echapper(f.nom)} ${t`(posé ${geo.formaterDate(f.creeLe)})`}</option>`).join("")}
+      <option value="">${t("— Pose non marquée : utiliser ma position actuelle —")}</option>
     </select>
-    <label for="champ-pose">Heure de pose</label>
+    <label for="champ-pose">${t("Heure de pose")}</label>
     <input id="champ-pose" type="datetime-local">
-    <label for="champ-date">Heure de relève</label>
+    <label for="champ-date">${t("Heure de relève")}</label>
     <input id="champ-date" type="datetime-local" value="${maintenantLocal()}">
-    <label for="champ-type">Type de filet</label>
-    <input id="champ-type" list="liste-types-filet" placeholder="ex. Trémail">
-    <datalist id="liste-types-filet">${TYPES_FILET.map((t) => `<option value="${t}">`).join("")}</datalist>
-    <label for="champ-longueur">Longueur (m, facultatif)</label>
+    <label for="champ-type">${t("Type de filet")}</label>
+    <input id="champ-type" list="liste-types-filet" placeholder="${t("ex. Trémail")}">
+    <datalist id="liste-types-filet">${TYPES_FILET.map((tf) => `<option value="${t(tf)}">`).join("")}</datalist>
+    <label for="champ-longueur">${t("Longueur (m, facultatif)")}</label>
     <input id="champ-longueur" type="text" inputmode="decimal">
-    ${champsCommuns}`);
+    ${champsCommuns()}`);
   brancherCaptures(boite);
 
   const selPoint = boite.querySelector("#champ-point");
@@ -144,7 +147,7 @@ async function ouvrirReleveFilet() {
   boite.querySelector("#valider").addEventListener("click", async () => {
     const filet = filets.find((x) => x.id === selPoint.value) || null;
     const pos = ctx.position();
-    if (!filet && !pos) { toast("Position GPS pas encore trouvée"); return; }
+    if (!filet && !pos) { toast(t("Position GPS pas encore trouvée")); return; }
     const captures = lireCaptures(boite);
     const dateReleve = new Date(boite.querySelector("#champ-date").value || Date.now()).toISOString();
     const valeurPose = champPose.value;
@@ -154,7 +157,7 @@ async function ouvrirReleveFilet() {
     if (!(await confirmerSiVide(captures))) return;
     await db.enregistrer("releves", {
       id: db.nouvelId(), technique: "filet",
-      pointId: filet?.id || null, pointNom: filet?.nom || "Filet non marqué",
+      pointId: filet?.id || null, pointNom: filet?.nom || t("Filet non marqué"),
       lat: filet ? filet.lat : pos.lat, lon: filet ? filet.lon : pos.lon,
       datePose: valeurPose ? new Date(valeurPose).toISOString() : null, dateReleve,
       typeFilet, longueur_m: longueur, captures, note, creeLe: new Date().toISOString(),
@@ -164,7 +167,7 @@ async function ouvrirReleveFilet() {
       filet.dateReleve = dateReleve;
       await db.enregistrer("points", filet);
     }
-    fermerModale(); vibrer(); toast("Relève enregistrée");
+    fermerModale(); vibrer(); toast(t("Relève enregistrée"));
     await ctx.rafraichir();
   });
 }
@@ -178,22 +181,22 @@ export async function dessinerReleves() {
     .sort((a, b) => b.dateReleve.localeCompare(a.dateReleve)).slice(0, 30);
   const ul = $("#liste-releves");
   if (releves.length === 0) {
-    ul.innerHTML = `<li class="vide">Aucune relève pour l'instant.</li>`;
+    ul.innerHTML = `<li class="vide">${t("Aucune relève pour l'instant.")}</li>`;
     return;
   }
   ul.innerHTML = releves.map((r) => {
-    const detail = r.captures.map((c) => `${c.espece} ${virgule(c.kg)} kg`).join(", ") || "rien";
-    const duree = r.datePose ? ` · ${geo.formaterDuree(r.datePose, r.dateReleve)} en mer` : "";
+    const detail = r.captures.map((c) => `${t(c.espece)} ${virgule(c.kg)} ${u("kg")}`).join(t(", ")) || t("rien");
+    const duree = r.datePose ? ` · ${t`${geo.formaterDuree(r.datePose, r.dateReleve)} en mer`}` : "";
     return `<li data-id="${r.id}">
       <span class="pastille">${r.technique === "charfia" ? "🌴" : "🕸️"}</span>
       <div class="infos">
-        <div class="titre">${echapper(r.pointNom)} — ${virgule(totalKg(r))} kg</div>
+        <div class="titre">${echapper(r.pointNom)} — ${virgule(totalKg(r))} ${u("kg")}</div>
         <div class="sous-titre">${geo.formaterDate(r.dateReleve)}${duree}<br>${echapper(detail)}</div>
       </div></li>`;
   }).join("");
   ul.querySelectorAll("li[data-id]").forEach((li) =>
     li.addEventListener("click", async () => {
-      if (await demanderConfirmation("Supprimer cette relève ?", "Supprimer", true)) {
+      if (await demanderConfirmation(t("Supprimer cette relève ?"), t("Supprimer"), true)) {
         await db.supprimer("releves", li.dataset.id);
         await ctx.rafraichir();
       }
@@ -201,9 +204,9 @@ export async function dessinerReleves() {
 }
 
 export async function dessinerStats() {
-  const [p, m, t, r] = await Promise.all(db.TABLES.map((x) => db.lireTout(x)));
+  const [p, m, tr, r] = await Promise.all(db.TABLES.map((x) => db.lireTout(x)));
   $("#stats").textContent =
-    `Sur ce téléphone : ${p.length} points · ${t.length} sorties · ${m.length} profondeurs · ${r.length} relèves.`;
+    t`Sur ce téléphone : ${p.length} points · ${tr.length} sorties · ${m.length} profondeurs · ${r.length} relèves.`;
 }
 
 // ---------------- Export CSV / sauvegarde ----------------
@@ -240,7 +243,7 @@ async function partagerFichiers(fichiers, titre) {
 const horodatage = () => new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
 
 async function exporterCSV() {
-  const [points, profondeurs, traces, releves] = await Promise.all(db.TABLES.map((t) => db.lireTout(t)));
+  const [points, profondeurs, traces, releves] = await Promise.all(db.TABLES.map((tb) => db.lireTout(tb)));
   const h = horodatage();
   const type = { type: "text/csv" };
 
@@ -251,7 +254,7 @@ async function exporterCSV() {
     profondeurs.map((m) => [m.id, m.lat, m.lon, m.precision_m, m.profondeur_m, m.date]));
   // Traces : une ligne par point GPS (format long), heure en ISO
   const csvTraces = enCSV(["trace_id", "date", "lat", "lon"],
-    traces.flatMap((t) => t.points.map(([lat, lon, ms]) => [t.id, new Date(ms).toISOString(), lat, lon])));
+    traces.flatMap((tr) => tr.points.map(([lat, lon, ms]) => [tr.id, new Date(ms).toISOString(), lat, lon])));
   // Relèves : une ligne par espèce et par relève (format long)
   const lignes = [];
   for (const r of releves) {
@@ -268,7 +271,7 @@ async function exporterCSV() {
     new File([csvTraces], `traces_${h}.csv`, type),
     new File([csvProf], `profondeurs_${h}.csv`, type),
     new File([csvReleves], `releves_${h}.csv`, type),
-  ], "Données Kerkennah Mer");
+  ], t("Données Kerkennah Mer"));
 }
 
 // ---------------- Suivi des sauvegardes (pour le rappel) ----------------
@@ -292,10 +295,10 @@ function noterSauvegarde() {
 export async function etatSauvegarde() {
   const derniere = dateDerniereSauvegarde();
   const apres = (d) => d && (!derniere || d > derniere);   // dates ISO : comparables comme du texte
-  const [points, profondeurs, traces, releves] = await Promise.all(db.TABLES.map((t) => db.lireTout(t)));
+  const [points, profondeurs, traces, releves] = await Promise.all(db.TABLES.map((tb) => db.lireTout(tb)));
   const n = {
     points: points.filter((p) => apres(p.creeLe)).length + profondeurs.filter((p) => apres(p.creeLe || p.date)).length,
-    sorties: traces.filter((t) => apres(t.debut)).length,
+    sorties: traces.filter((tr) => apres(tr.debut)).length,
     releves: releves.filter((r) => apres(r.creeLe)).length,
   };
   n.total = n.points + n.sorties + n.releves;
@@ -304,12 +307,12 @@ export async function etatSauvegarde() {
 
 export async function sauvegarder() {
   const contenu = { application: "kerkennah-peche", version: 2, date: new Date().toISOString() };
-  for (const t of db.TABLES) contenu[t] = await db.lireTout(t);
+  for (const tb of db.TABLES) contenu[tb] = await db.lireTout(tb);
   const fait = await partagerFichiers([new File([JSON.stringify(contenu)], `sauvegarde_kerkennah_${horodatage()}.json`,
-    { type: "application/json" })], "Sauvegarde Kerkennah Mer");
+    { type: "application/json" })], t("Sauvegarde Kerkennah Mer"));
   if (fait) {
     noterSauvegarde();
-    toast("Sauvegarde faite : garde bien ce fichier (WhatsApp, Drive…)", 4000);
+    toast(t("Sauvegarde faite : garde bien ce fichier (WhatsApp, Drive…)"), 4000);
     await ctx.rafraichir();
   }
   return fait;
@@ -322,13 +325,13 @@ async function restaurer(e) {
   try {
     const contenu = JSON.parse(await fichier.text());
     if (contenu.application !== "kerkennah-peche") throw new Error("format");
-    if (!(await demanderConfirmation("Remplacer TOUTES les données actuelles par cette sauvegarde ?", "Restaurer", true))) return;
+    if (!(await demanderConfirmation(t("Remplacer TOUTES les données actuelles par cette sauvegarde ?"), t("Restaurer"), true))) return;
     // Une sauvegarde V1 n'a pas de « traces » : on met une liste vide
-    for (const t of db.TABLES) await db.remplacerTable(t, contenu[t] || []);
+    for (const tb of db.TABLES) await db.remplacerTable(tb, contenu[tb] || []);
     noterSauvegarde();   // les données sont maintenant exactement celles de la sauvegarde
-    toast("Sauvegarde restaurée");
+    toast(t("Sauvegarde restaurée"));
     await ctx.rafraichir();
   } catch {
-    toast("Fichier de sauvegarde invalide");
+    toast(t("Fichier de sauvegarde invalide"));
   }
 }

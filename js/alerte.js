@@ -15,6 +15,8 @@
 // longe exactement la limite.
 // ==========================================================
 
+import { t } from "./langue.js";
+
 const CLE_REGLAGE = "alerteHautFond";
 const REGLAGE_DEFAUT = { active: true, seuil: 1.5 };
 const MARGE_REARMEMENT_M = 0.3;    // il faut repasser au-dessus de seuil + 0,3 m
@@ -119,8 +121,8 @@ export function creerAlerteHautFond({ profondeurA, auBordDeLEau, afficher }) {
     if (danger) {
       suiteDanger++;
       dernierTexte = p != null
-        ? `⚠ HAUT-FOND : fond ≈ ${String(p.toFixed(1)).replace(".", ",")} m`
-        : "⚠ HAUT-FOND : très peu d'eau (bord de côte)";
+        ? t`⚠ HAUT-FOND : fond ≈ ${String(p.toFixed(1)).replace(".", ",")} m`
+        : t("⚠ HAUT-FOND : très peu d'eau (bord de côte)");
       if (etat === "normal" && suiteDanger >= POSITIONS_CONFIRMATION) {
         etat = "alerte";
         demarrerBips();

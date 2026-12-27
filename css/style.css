@@ -206,7 +206,7 @@ h2 { font-size: 1.1rem; margin: 0 0 8px; color: var(--texte); }
   background: var(--surface); color: var(--texte); padding: 8px 10px; border-radius: 12px;
   font-size: 12px; line-height: 1.4; box-shadow: var(--ombre-forte); max-width: 170px;
 }
-.legende i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 1px solid #999; }
+.legende i { display: inline-block; width: 14px; height: 14px; margin-inline-end: 6px; vertical-align: -2px; border: 1px solid #999; }
 .legende small { display: block; margin-top: 4px; color: var(--rouge); }
 
 /* ---------- Noms sur la carte (îles, îlots, villages…) ----------
@@ -241,7 +241,7 @@ h2 { font-size: 1.1rem; margin: 0 0 8px; color: var(--texte); }
 }
 .legende-compacte .pastilles { white-space: nowrap; font-weight: bold; }
 .legende-compacte .pastilles span {
-  display: inline-block; min-width: 22px; text-align: center; margin-right: 2px;
+  display: inline-block; min-width: 22px; text-align: center; margin-inline-end: 2px;
   border-bottom: 4px solid; font-size: 12px;
 }
 .etiquette-isobathe span {
@@ -385,7 +385,7 @@ button:active { transform: scale(.98); }
 .ligne-capture { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .ligne-capture select { flex: 2; }
 .ligne-capture input { flex: 1; }
-.coord-dm { font-family: ui-monospace, monospace; font-size: 1rem; }
+.coord-dm { font-family: ui-monospace, monospace; font-size: 1rem; direction: ltr; unicode-bidi: isolate; }
 
 /* ---------- Toast ---------- */
 #toast {
@@ -410,7 +410,7 @@ button:active { transform: scale(.98); }
 .avis.rouge { background: linear-gradient(135deg, #b91c1c, #ef4444); }
 .avis .quand { font-size: .85rem; font-weight: 700; opacity: .9; text-transform: uppercase; letter-spacing: .06em; }
 .avis .verdict { font-size: 1.7rem; font-weight: 800; margin: 2px 0 6px; }
-.avis ul { margin: 0; padding-left: 20px; font-size: .95rem; }
+.avis ul { margin: 0; padding-inline-start: 20px; font-size: .95rem; }
 .avis .ensuite { margin-top: 10px; font-size: .9rem; background: rgba(255,255,255,.18); border-radius: 10px; padding: 8px 10px; }
 
 /* Grandes valeurs (vent, vagues…) */
@@ -449,7 +449,7 @@ button:active { transform: scale(.98); }
 .jour .chiffres b { color: var(--texte); }
 .quarts { display: flex; gap: 3px; margin-top: 5px; }
 .quarts span { flex: 1; height: 7px; border-radius: 4px; }
-.quarts-legende { display: flex; gap: 3px; font-size: .68rem; color: var(--texte-doux); margin-top: 6px; }
+.quarts-legende { display: flex; gap: 3px; margin-inline-start: 112px; font-size: .68rem; color: var(--texte-doux); margin-top: 6px; }
 .quarts-legende span { flex: 1; text-align: center; }
 
 /* Marée */
@@ -465,7 +465,7 @@ button:active { transform: scale(.98); }
 .alerte-texte { color: var(--rouge); font-weight: 700; }
 details.reglages summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; align-items: center; gap: 12px; }
 details.reglages summary::-webkit-details-marker { display: none; }
-details.reglages summary::after { content: "›"; margin-left: auto; font-size: 1.5rem; color: var(--texte-doux); transition: transform .2s; }
+details.reglages summary::after { content: "›"; margin-inline-start: auto; font-size: 1.5rem; color: var(--texte-doux); transition: transform .2s; }
 details.reglages[open] summary::after { transform: rotate(90deg); }
 select.choix-point {
   width: 100%; font: inherit; font-weight: 600; padding: 10px; border-radius: 12px;
@@ -473,3 +473,12 @@ select.choix-point {
 }
 .vide-meteo { text-align: center; padding: 28px 16px; }
 .vide-meteo .grand { font-size: 3rem; }
+
+/* ================= ARABE (droite à gauche) =================
+   La page passe en dir="rtl" ; la CARTE reste orientée normalement (est à droite),
+   seuls les textes de ses légendes et de ses menus suivent l'arabe. */
+#carte { direction: ltr; }
+[dir="rtl"] .leaflet-control-layers, [dir="rtl"] .legende, [dir="rtl"] .leaflet-tooltip { direction: rtl; text-align: right; }
+[dir="rtl"] details.reglages summary::after { content: "‹"; }
+[dir="rtl"] body { font-family: system-ui, "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, sans-serif; }
+[dir="rtl"] details.reglages[open] summary::after { transform: rotate(-90deg); }

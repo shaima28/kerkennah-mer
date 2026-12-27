@@ -13,6 +13,7 @@
 // ==========================================================
 
 import * as geo from "./geo.js";
+import { t, enArabe, nomLieu } from "./langue.js";
 
 const CATEGORIES_REPERE = ["ile", "ilot", "port", "phare", "repere"];
 
@@ -27,6 +28,8 @@ const CATEGORIES_REPERE = ["ile", "ilot", "port", "phare", "repere"];
  *   « Lazdad »                 → « de Lazdad »
  */
 export function deNom(repere) {
+  // En arabe, pas d'article à accorder : « شمال شرق جزيرة شرقي » (= au nord-est de l'île de Chergui)
+  if (enArabe) return nomLieu(repere);
   const nom = repere.nom.trim();
   const mot = nom.split(/\s+/)[0].toLowerCase();
   const reste = nom.slice(nom.split(/\s+/)[0].length);
@@ -54,7 +57,7 @@ export function assemblerReperes(reperesCarte, pointsUtilisateur) {
     CATEGORIES_REPERE.includes(r.categorie) && (r.lignes || !avecCote.has(r.nom)));
   for (const p of pointsUtilisateur) {
     if (p.type === "port" || p.type === "repere") {
-      liste.push({ nom: p.nom, categorie: p.type, lat: p.lat, lon: p.lon });
+      liste.push({ nom: p.nom, nom_ar: p.nom, categorie: p.type, lat: p.lat, lon: p.lon });   // nom donné par le pêcheur : tel quel
     }
   }
   return liste;
@@ -90,7 +93,7 @@ export function decrirePosition(pos, reperes) {
   const { repere, mesure } = proche;
   let principal;
   if (mesure.distance < 60) {
-    principal = repere.lignes ? `Le long de la côte ${deNom(repere)}` : `Sur place : ${repere.nom}`;
+    principal = repere.lignes ? t`Le long de la côte ${deNom(repere)}` : t`Sur place : ${nomLieu(repere)}`;
   } else {
     // Direction DEPUIS le repère VERS moi : « je suis au nord-est de Chergui »
     const cap = geo.capDegres(mesure.lat, mesure.lon, pos.lat, pos.lon);
@@ -108,7 +111,7 @@ export function decrirePosition(pos, reperes) {
     }
     if (meilleur.p !== repere) {
       const cap = geo.capDegres(pos.lat, pos.lon, meilleur.p.lat, meilleur.p.lon);
-      port = `⚓ ${meilleur.p.nom} : ${geo.formaterDistance(meilleur.d)} ${geo.pointCardinal(cap)}`;
+      port = `⚓ ${nomLieu(meilleur.p)} : ${geo.formaterDistance(meilleur.d)} ${geo.pointCardinal(cap)}`;
     }
   }
   return { principal, port };
