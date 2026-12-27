@@ -33,6 +33,10 @@
     <symbol id="i-sortie" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
     <symbol id="i-cible" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-coord" viewBox="0 0 24 24"><path d="M12 21s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10z"/><path d="M12 8v5M9.5 10.5h5"/></symbol>
+    <symbol id="i-partage" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4"/></symbol>
+    <symbol id="i-cap" viewBox="0 0 24 24"><path d="M12 2l5 19-5-4-5 4z"/></symbol>
+    <symbol id="i-coller" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></symbol>
     <symbol id="i-maj" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/></symbol>
   </svg>
 
@@ -96,6 +100,19 @@
   <section id="ecran-points" class="ecran">
     <header class="entete"><div><h1>Mes points</h1><p class="sous">Ports, rochers, charfias, filets, bons coins…</p></div></header>
     <div class="contenu">
+      <!-- Partager un endroit entre pêcheurs : coordonnées à copier / à coller -->
+      <div class="tuiles">
+        <button id="btn-coordonnees" class="tuile">
+          <span class="bulle"><svg class="ico"><use href="#i-coord"/></svg></span>
+          <span class="tuile-texte"><b>Aller à des coordonnées</b><small>Coller un endroit reçu</small></span>
+          <span class="chevron">›</span>
+        </button>
+        <button id="btn-partager-position" class="tuile">
+          <span class="bulle bulle-vert"><svg class="ico"><use href="#i-partage"/></svg></span>
+          <span class="tuile-texte"><b>Partager ma position</b><small>WhatsApp, SMS…</small></span>
+          <span class="chevron">›</span>
+        </button>
+      </div>
       <div class="filtres" id="filtres-points"></div>
       <ul id="liste-points" class="liste"></ul>
     </div>

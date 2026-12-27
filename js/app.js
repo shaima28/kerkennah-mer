@@ -25,7 +25,7 @@ import { demarrerTheme, appliquerTheme, lireChoixTheme, ecrireChoixTheme } from 
 import { creerAlerteHautFond, lireReglage, ecrireReglage, preparerSon, sonner } from "./alerte.js";
 import { creerCoucheRochers, enregistrerReponse, reafficherEcartes, libelleNiveau, diametreApprox } from "./rochers.js";
 import { initCarnet, dessinerReleves, dessinerStats, etatSauvegarde, sauvegarder } from "./carnet.js";
-import { chargerGrille, grilleDisponible, profondeurA, auBordDeLEau, formaterProfondeur, creerCoucheIsobathes,
+import { chargerGrille, grilleDisponible, profondeurA, auBordDeLEau, dansLaGrille, formaterProfondeur, creerCoucheIsobathes,
          creerLegendeMetres, creerCoucheSondes, texteProfondeurIci } from "./profondeur.js";
 
 // Textes fixes de index.html dans la langue choisie : AVANT tout le reste,
@@ -563,13 +563,15 @@ async function ouvrirFichePoint(id) {
     <textarea id="champ-note" rows="2">${echapper(p.note)}</textarea>
     <div class="actions">
       <button class="btn-gros btn-secondaire" id="aller">${t("➜ Aller")}</button>
-      <button class="btn-gros btn-principal" id="sauver">${t("Enregistrer")}</button>
+      <button class="btn-gros btn-discret" id="partager"><svg class="ico"><use href="#i-partage"/></svg>${t("Partager")}</button>
     </div>
     <div class="actions">
       <button class="btn-gros btn-discret" id="fermer">${t("Fermer")}</button>
       <button class="btn-gros btn-danger" id="suppr">${t("Supprimer")}</button>
+      <button class="btn-gros btn-principal" id="sauver">${t("Enregistrer")}</button>
     </div>`);
   boite.querySelector("#fermer").addEventListener("click", fermerModale);
+  boite.querySelector("#partager").addEventListener("click", () => partagerEndroit(p.lat, p.lon, p.nom));
   boite.querySelector("#aller").addEventListener("click", () => {
     fermerModale();
     demarrerNavigation({ nom: p.nom, wps: [{ lat: p.lat, lon: p.lon }], mode: "point" });
@@ -627,6 +629,7 @@ function demarrerNavigation(nav) {
 
 function arreterNavigation() {
   etat.nav = null;
+  coucheCible.clearLayers();
   $("#panneau-nav").classList.add("cache");
   carte.removeLayer(ligneNav);
   if (!enregistreur.actif) garderEcranAllume(false);
@@ -700,6 +703,176 @@ function suivreTrace(trace, sens) {
     wps, mode: "trace",
   });
 }
+
+// ----------------------------------------------------------
+// PARTAGER UN ENDROIT / ALLER À DES COORDONNÉES
+// ----------------------------------------------------------
+// Un pêcheur partage un endroit (message WhatsApp avec les coordonnées et un lien) ;
+// un autre colle ce message ou tape les coordonnées → l'endroit apparaît sur sa carte,
+// il peut le garder comme point et s'y faire guider (flèche, distance, cap).
+// Tout marche sans internet, sauf l'envoi du message lui-même.
+
+const coucheCible = L.layerGroup().addTo(carte);
+
+function montrerCible(c) {
+  coucheCible.clearLayers();
+  const epingle = `<span class="anneau"></span><svg width="34" height="44" viewBox="0 0 34 44">
+    <path d="M17 43C17 43 2 27 2 16.5A15 15 0 0 1 32 16.5C32 27 17 43 17 43Z" fill="#ff3d57" stroke="#fff" stroke-width="2.5"/>
+    <circle cx="17" cy="16.5" r="6" fill="#fff"/></svg>`;
+  L.marker([c.lat, c.lon], {
+    zIndexOffset: 900,
+    icon: L.divIcon({ className: "cible-partage", html: epingle, iconSize: [34, 44], iconAnchor: [17, 44] }),
+  }).bindTooltip(echapper(c.nom), { permanent: true, direction: "right", offset: [14, -26], className: "etiquette-point etiquette-importante" })
+    .addTo(coucheCible);
+}
+
+/** Lien qui ouvre l'app directement sur l'endroit (si l'app est installée, Android l'ouvre dedans). */
+const lienPartage = (lat, lon, nom) =>
+  `${location.origin}${location.pathname}#aller=${lat.toFixed(5)},${lon.toFixed(5)},${encodeURIComponent(nom || "")}`;
+
+async function partagerEndroit(lat, lon, nom) {
+  const texte = `📍 ${nom}\n${geo.texteCoordonnees(lat, lon)}\n\n🧭 ${t("Ouvrir dans Kerkennah Mer :")}\n${lienPartage(lat, lon, nom)}`;
+  // Menu « Partager » d'Android (WhatsApp, SMS…) ; sinon copie dans le presse-papiers
+  if (navigator.share) {
+    try { await navigator.share({ title: nom, text: texte }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  try {
+    await navigator.clipboard.writeText(texte);
+    toast(t("Coordonnées copiées : colle-les dans WhatsApp"), 4000);
+  } catch {
+    const boite = ouvrirModale(`<h2>${t("Copie ce texte")}</h2>
+      <textarea rows="5" readonly dir="ltr" style="width:100%">${echapper(texte)}</textarea>
+      <div class="actions"><button class="btn-gros btn-principal" id="fermer">${t("Fermer")}</button></div>`);
+    boite.querySelector("#fermer").addEventListener("click", fermerModale);
+  }
+}
+
+/**
+ * La ligne droite jusqu'à l'endroit passe-t-elle sur de la terre ou des hauts-fonds ?
+ * On regarde la carte des profondeurs tous les 50 m (sans les 200 premiers et derniers mètres :
+ * on part souvent d'un port et on arrive souvent sur un banc).
+ */
+function analyserLigneDroite(depart, arrivee) {
+  if (!grilleDisponible() || !depart) return null;
+  const d = geo.distanceMetres(depart.lat, depart.lon, arrivee.lat, arrivee.lon);
+  const n = Math.max(2, Math.ceil(d / 50));
+  const seuil = lireReglage().seuil;
+  const r = { terre: false, bas: false, seuil };
+  for (let k = 1; k < n; k++) {
+    if (k * 50 < 200 || (n - k) * 50 < 200) continue;
+    const lat = depart.lat + (arrivee.lat - depart.lat) * k / n, lon = depart.lon + (arrivee.lon - depart.lon) * k / n;
+    if (!dansLaGrille(lat, lon)) continue;
+    const p = profondeurA(lat, lon);
+    if (p == null) { if (auBordDeLEau(lat, lon)) r.bas = true; else r.terre = true; }
+    else if (p <= seuil) r.bas = true;
+  }
+  return r;
+}
+
+/** Fenêtre « Aller à des coordonnées » : coller un message reçu ou taper des coordonnées. */
+function ouvrirCoordonnees(texteInitial = "", nomInitial = "") {
+  const boite = ouvrirModale(`
+    <div class="modale-entete">
+      <span class="bulle"><svg class="ico"><use href="#i-coord"/></svg></span>
+      <div><h2>${t("Aller à des coordonnées")}</h2>
+        <p class="petit">${t("Colle le message reçu ou tape les coordonnées")}</p></div>
+      <button class="fermer-x" id="annuler" aria-label="${t("Fermer")}">✕</button>
+    </div>
+    <div class="zone-coord">
+      <textarea id="champ-coord" rows="2" dir="ltr" placeholder="34°44,123' N  11°12,456' E"></textarea>
+      <button class="btn-coller" id="coller"><svg class="ico"><use href="#i-coller"/></svg>${t("Coller")}</button>
+    </div>
+    <p class="aide">${t("Degrés-minutes, décimal (34.73538, 11.20760) ou lien Google Maps : tout est accepté.")}</p>
+    <div id="apercu-coord"></div>
+    <label for="champ-nom-coord">${t("Nom")}</label>
+    <input id="champ-nom-coord" placeholder="${t("ex. Coin de Ali")}">
+    <button class="btn-gros btn-principal bloc" id="aller"><svg class="ico"><use href="#i-cap"/></svg>${t("Y aller")}</button>
+    <div class="actions" style="margin-top:8px">
+      <button class="btn-gros btn-discret" id="voir"><svg class="ico"><use href="#i-carte"/></svg>${t("Voir")}</button>
+      <button class="btn-gros btn-discret" id="garder"><svg class="ico"><use href="#i-point"/></svg>${t("Garder")}</button>
+    </div>`);
+  const champ = boite.querySelector("#champ-coord"), champNom = boite.querySelector("#champ-nom-coord");
+  let c = null;
+  const maj = () => {
+    c = geo.lireCoordonnees(champ.value);
+    if (c?.nom && !champNom.value) champNom.value = c.nom;
+    boite.querySelectorAll("#garder, #aller, #voir").forEach((b) => { b.disabled = !c; });
+    const apercu = boite.querySelector("#apercu-coord");
+    if (!champ.value.trim()) { apercu.innerHTML = ""; return; }
+    if (!c) {
+      apercu.innerHTML = `<div class="carte-coord erreur"><div class="cc-haut"><span class="cc-pastille">✕</span>${t("Coordonnées non reconnues")}</div>
+        <div class="cc-sous">${t("Vérifie les chiffres, par exemple :")} <span class="coord-dm">34°44,123' N 11°12,456' E</span></div></div>`;
+      return;
+    }
+    let html = `<div class="carte-coord"><div class="cc-haut"><span class="cc-pastille">✓</span><span class="coord-dm">${geo.formaterDM(c.lat, c.lon)}</span></div>`;
+    if (etat.position) {
+      const d = geo.distanceMetres(etat.position.lat, etat.position.lon, c.lat, c.lon);
+      const cap = geo.capDegres(etat.position.lat, etat.position.lon, c.lat, c.lon);
+      html += `<div class="cc-chiffres"><div><small>${t("Distance")}</small><b>${geo.formaterDistance(d)}</b></div>
+        <div><small>${t("Cap")}</small><b>${Math.round(cap)}° ${geo.pointCardinal(cap)}</b></div></div>`;
+      const alerte = (classe, texte) => `<div class="cc-alerte ${classe}"><span>${classe === "vert" ? "✓" : "⚠"}</span><span>${texte}</span></div>`;
+      if (d > 150000) html += alerte("rouge", t("Très loin de toi : vérifie les coordonnées."));
+      const l = analyserLigneDroite(etat.position, c);
+      if (l?.terre) html += alerte("orange", t("La ligne droite traverse de la terre : contourne par la mer."));
+      else if (l?.bas) html += alerte("orange", t`La ligne droite passe sur des fonds de ${virgule(l.seuil)} m ou moins : suis les chenaux.`);
+      else if (l) html += alerte("vert", t("Ligne droite sans haut-fond connu sur la carte."));
+    }
+    apercu.innerHTML = html + "</div>";
+  };
+  champ.addEventListener("input", maj);
+  champ.value = texteInitial;
+  champNom.value = nomInitial;
+  maj();
+  const nom = () => champNom.value.trim() || t("Endroit reçu");
+  boite.querySelector("#annuler").addEventListener("click", fermerModale);
+  // Bouton « Coller » : lit le presse-papiers (Android demande l'autorisation la première fois)
+  boite.querySelector("#coller").addEventListener("click", async () => {
+    try {
+      champ.value = await navigator.clipboard.readText();
+      maj();
+    } catch {
+      toast(t("Appuie longuement dans la case, puis « Coller »"), 4000);
+      champ.focus();
+    }
+  });
+  boite.querySelector("#voir").addEventListener("click", () => {
+    const cible = { ...c, nom: nom() };
+    fermerModale(); afficherEcran("ecran-carte"); montrerCible(cible);
+    etat.suivre = false; majBoutonSuivre();
+    carte.setView([cible.lat, cible.lon], Math.max(carte.getZoom(), 14));
+  });
+  boite.querySelector("#aller").addEventListener("click", () => {
+    const cible = { ...c, nom: nom() };
+    fermerModale(); montrerCible(cible);
+    demarrerNavigation({ nom: cible.nom, wps: [{ lat: cible.lat, lon: cible.lon }], mode: "point" });
+  });
+  boite.querySelector("#garder").addEventListener("click", async () => {
+    await db.enregistrer("points", {
+      id: db.nouvelId(), type: "autre", nom: nom(), note: t("Reçu par coordonnées"),
+      lat: c.lat, lon: c.lon, precision_m: null, origine: "partage", creeLe: new Date().toISOString(), statut: null,
+    });
+    fermerModale(); vibrer(); toast(t`« ${nom()} » enregistré`);
+    await rafraichirTout();
+  });
+  if (!texteInitial) champ.focus();
+}
+
+$("#btn-coordonnees").addEventListener("click", () => ouvrirCoordonnees());
+$("#btn-partager-position").addEventListener("click", () => {
+  if (!etat.position) { toast(t("Position GPS pas encore trouvée")); return; }
+  const maintenant = new Date();
+  partagerEndroit(etat.position.lat, etat.position.lon,
+    t`Ma position (${geo.formaterDate(maintenant.toISOString())})`);
+});
+
+/** L'app a été ouverte par un lien partagé (…#aller=lat,lon,nom) : on propose d'y aller. */
+function verifierLienPartage() {
+  if (!location.hash.startsWith("#aller=")) return;
+  const c = geo.lireCoordonnees(location.hash);   // décode aussi le nom (espaces, accents, arabe)
+  history.replaceState(null, "", location.pathname + location.search);   // ne pas rouvrir au prochain rechargement
+  if (c) ouvrirCoordonnees(`${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`, c.nom || "");
+}
+window.addEventListener("hashchange", verifierLienPartage);
 
 // ----------------------------------------------------------
 // 6. SORTIES (enregistrement du trajet)
@@ -1045,7 +1218,7 @@ function demanderLangue() {
       <span lang="ar" dir="rtl">يمكن تغييرها لاحقًا من «المزيد ← العرض»</span></p>`);
   boite.querySelectorAll("[data-l]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.l === "ar") changerLangue("ar");          // recharge l'app en arabe
-    else { try { localStorage.setItem("langue", "fr"); } catch { /* rien */ } fermerModale(); }
+    else { try { localStorage.setItem("langue", "fr"); } catch { /* rien */ } fermerModale(); verifierLienPartage(); }
   }));
 }
 
@@ -1078,6 +1251,7 @@ async function demarrer() {
   demarrerGPS();
   await dessinerSecurite();   // demande aussi la protection des données au téléphone
   demanderLangue();
+  if (langueChoisie()) verifierLienPartage();   // ouverte par un lien d'endroit partagé ?
   // Rappel de sauvegarde après l'affichage de la carte et la 1re position (pas par-dessus le choix de langue)
   setTimeout(() => { if (langueChoisie()) rappelerSauvegarde(); }, 4000);
   // Météo : pastille tout de suite (prévision gardée), mise à jour si internet,

@@ -52,6 +52,11 @@ export async function chargerGrille() {
 
 export const grilleDisponible = () => grille !== null;
 
+/** Vrai si le point est dans la zone couverte par la grille des profondeurs. */
+export function dansLaGrille(lat, lon) {
+  return !!grille && lon >= grille.o && lon <= grille.e && lat >= grille.s && lat <= grille.n;
+}
+
 /**
  * Profondeur (m) en un point, par interpolation bilinéaire entre les 4 points de
  * grille voisins. Les voisins « terre » (0) sont ignorés ; null si tout est terre

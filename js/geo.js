@@ -153,3 +153,63 @@ export function pointsDePassage(points, pas = 80) {
   if (sortie[sortie.length - 1] !== fin) sortie.push(fin);
   return sortie.map((p) => ({ lat: p[0], lon: p[1] }));
 }
+
+// ----------------------------------------------------------
+// LIRE DES COORDONNÉES COLLÉES OU TAPÉES (partage d'un endroit entre pêcheurs)
+// ----------------------------------------------------------
+// Accepte tous les formats courants, pour qu'un pêcheur puisse coller ce qu'il a reçu
+// sans rien retoucher :
+//   • le message de partage de l'app (avec son lien « …#aller=34.73538,11.20760,Nom ») ;
+//   • degrés-minutes des marins : 34°44,123' N 11°12,456' E ;
+//   • degrés-minutes-secondes (Google Maps) : 34°44'07.4"N 11°12'27.4"E ;
+//   • décimal : 34.73538, 11.20760 — ou avec virgules : 34,73538 ; 11,20760 ;
+//   • un lien Google Maps (…?q=34.73538,11.20760) ;
+//   • chiffres arabes (٣٤٫٧٣٥) convertis.
+// Retourne { lat, lon, nom } ou null si rien de valable n'est reconnu.
+
+const CHIFFRES_ARABES = "٠١٢٣٤٥٦٧٨٩";
+
+export function lireCoordonnees(texte) {
+  if (!texte) return null;
+  let t = String(texte)
+    .replace(/[\u2066-\u2069\u200e\u200f]/g, "")                         // marques de sens d'écriture invisibles
+    .replace(/[٠-٩]/g, (c) => CHIFFRES_ARABES.indexOf(c)).replace(/٫/g, ".")
+    .replace(/[’′‘`´]/g, "'").replace(/[″“”]|''/g, '"').replace(/º/g, "°");
+
+  // 1. Lien de l'app (le plus sûr : il contient aussi le nom de l'endroit)
+  let m = t.match(/aller=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,([^\s&#]*))?/);
+  if (m) return verifier(+m[1], +m[2], m[3] ? decodeURIComponent(m[3]).trim() || null : null);
+
+  // 2. Degrés (minutes (secondes)) suivis de N/S/E/O/W
+  const morceaux = [...t.matchAll(/(\d{1,3}(?:[.,]\d+)?)\s*°\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*'?\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*"?)?)?\s*([NSEOW])\b/gi)];
+  if (morceaux.length >= 2) {
+    let lat = null, lon = null;
+    for (const [, d, mn, s, h] of morceaux) {
+      const nb = (x) => (x ? parseFloat(x.replace(",", ".")) : 0);
+      const v = nb(d) + nb(mn) / 60 + nb(s) / 3600;
+      const hh = h.toUpperCase();
+      if (hh === "N" || hh === "S") lat = hh === "S" ? -v : v;
+      else lon = hh === "O" || hh === "W" ? -v : v;
+    }
+    if (lat != null && lon != null) return verifier(lat, lon, null);
+  }
+
+  // 3. Deux nombres décimaux (point ou virgule) : latitude puis longitude
+  const nombres = [...t.matchAll(/-?\d{1,3}[.,]\d{2,}/g)].map((x) => parseFloat(x[0].replace(",", ".")));
+  if (nombres.length >= 2) {
+    let [a, b] = nombres.slice(-2);   // les 2 derniers : dans un lien, ce sont les coordonnées
+    // Ordre inversé (longitude d'abord, comme dans certains fichiers) : on le remet à l'endroit
+    if (Math.abs(a) < 20 && Math.abs(b) >= 30 && Math.abs(b) <= 40) [a, b] = [b, a];
+    return verifier(a, b, null);
+  }
+  return null;
+}
+
+function verifier(lat, lon, nom) {
+  if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { lat, lon, nom };
+}
+
+/** Coordonnées en texte simple, sans marques de sens d'écriture (pour copier ou partager). */
+export const texteCoordonnees = (lat, lon) =>
+  `${formaterDM(lat, lon).replace(/[\u2066-\u2069]/g, "")}\n${lat.toFixed(5)}, ${lon.toFixed(5)}`;
