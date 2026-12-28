@@ -213,3 +213,35 @@ function verifier(lat, lon, nom) {
 /** Coordonnées en texte simple, sans marques de sens d'écriture (pour copier ou partager). */
 export const texteCoordonnees = (lat, lon) =>
   `${formaterDM(lat, lon).replace(/[\u2066-\u2069]/g, "")}\n${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+
+// ----------------------------------------------------------
+// SAISIE RAPIDE PAR CHIFFRES (degrés-minutes, comme sur un GPS de bateau)
+// ----------------------------------------------------------
+// Le pêcheur tape seulement les chiffres ; l'app ajoute ° , ' et N / E.
+//   « 3444123 » → 34°44,123' N   (2 chiffres de degrés, 2 de minutes, puis les décimales des minutes)
+// Autour de Kerkennah, latitude et longitude ont toujours 2 chiffres de degrés (34-35 N, 10-12 E).
+
+/** Chiffres → texte formaté au fur et à mesure de la frappe : « 34 » → « 34° N », « 34441 » → « 34°44,1' N ». */
+export function formaterChiffresDM(chiffres, hemisphere) {
+  const ch = String(chiffres).replace(/\D/g, "");
+  if (!ch) return "";
+  let f = ch.slice(0, 2);
+  if (ch.length >= 2) f += "°";
+  f += ch.slice(2, 4);
+  if (ch.length > 4) f += "," + ch.slice(4);
+  if (ch.length >= 4) f += "'";
+  if (ch.length >= 2) f += " " + hemisphere;
+  return f;
+}
+
+/**
+ * Chiffres → degrés décimaux. null si incomplet (moins de 4 chiffres : il faut au moins
+ * degrés + minutes) ; NaN si les minutes sont impossibles (60 ou plus).
+ */
+export function lireChiffresDM(chiffres) {
+  const ch = String(chiffres).replace(/\D/g, "");
+  if (ch.length < 4) return null;
+  const deg = parseInt(ch.slice(0, 2), 10), mm = parseInt(ch.slice(2, 4), 10), dec = ch.slice(4);
+  if (mm >= 60) return NaN;
+  return deg + (mm + (dec ? parseInt(dec, 10) / 10 ** dec.length : 0)) / 60;
+}

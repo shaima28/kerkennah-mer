@@ -391,6 +391,12 @@ export const AR = {
   "Copie ce texte": "انسخ هذا النص",
   "Colle le message reçu ou tape les coordonnées": "الصق الرسالة التي وصلتك أو اكتب الإحداثيات",
   "Coller": "لصق",
+  "🔢 Taper les chiffres": "🔢 اكتب الأرقام",
+  "📋 Message reçu": "📋 رسالة وصلتك",
+  "Latitude": "خط العرض",
+  "Longitude": "خط الطول",
+  "Tape seulement les chiffres, l'app ajoute ° , ' N et E. Exemple :": "اكتب الأرقام فقط، والتطبيق يضيف ° , ' و N و E. مثال:",
+  "Les minutes vont de 00 à 59. Exemple :": "الدقائق من 00 إلى 59. مثال:",
   "Degrés-minutes, décimal (34.73538, 11.20760) ou lien Google Maps : tout est accepté.":
     "درجات ودقائق، أو أرقام عشرية (\u206634.73538, 11.20760\u2069)، أو رابط خرائط Google: كلها مقبولة.",
   "ex. Coin de Ali": "مثال: بلاصة علي",

@@ -351,6 +351,12 @@ button:active { transform: scale(.98); }
 }
 .btn-coller .ico { width: 18px; height: 18px; }
 .aide { font-size: .76rem; color: var(--texte-doux); margin: 6px 2px 0; }
+/* Saisie rapide : gros chiffres, comme sur l'écran d'un GPS */
+.mode-coord { margin-bottom: 4px; }
+.mode-coord button { font-size: .86rem; }
+.modale-boite input.champ-dm { font-family: ui-monospace, monospace; font-size: 1.45rem; font-weight: 700; letter-spacing: .03em;
+  padding: 10px 14px; text-align: left; }
+.modale-boite input.champ-dm::placeholder { color: var(--texte-doux); opacity: .45; font-weight: 400; }
 
 /* Carte de résultat : coordonnées reconnues, distance, cap, avertissement */
 .carte-coord { margin-top: 12px; border-radius: 14px; border: 1px solid var(--ligne); background: var(--surface-2); overflow: hidden; }

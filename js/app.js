@@ -801,11 +801,26 @@ function ouvrirCoordonnees(texteInitial = "", nomInitial = "") {
         <p class="petit">${t("Colle le message reçu ou tape les coordonnées")}</p></div>
       <button class="fermer-x" id="annuler" aria-label="${t("Fermer")}">✕</button>
     </div>
-    <div class="zone-coord">
-      <textarea id="champ-coord" rows="2" dir="ltr" placeholder="34°44,123' N  11°12,456' E"></textarea>
-      <button class="btn-coller" id="coller"><svg class="ico"><use href="#i-coller"/></svg>${t("Coller")}</button>
+    <div class="segments mode-coord">
+      <button data-mode="chiffres" class="actif">${t("🔢 Taper les chiffres")}</button>
+      <button data-mode="message">${t("📋 Message reçu")}</button>
     </div>
-    <p class="aide">${t("Degrés-minutes, décimal (34.73538, 11.20760) ou lien Google Maps : tout est accepté.")}</p>
+    <!-- Mode 1 : chiffres seuls, l'app ajoute ° , ' N E (clavier numérique) -->
+    <div id="mode-chiffres">
+      <label for="champ-lat">${t("Latitude")}</label>
+      <input id="champ-lat" class="champ-dm" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="34°44,123' N">
+      <label for="champ-lon">${t("Longitude")}</label>
+      <input id="champ-lon" class="champ-dm" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="11°12,456' E">
+      <p class="aide">${t("Tape seulement les chiffres, l'app ajoute ° , ' N et E. Exemple :")} <span class="coord-dm">3444123 → 34°44,123' N</span></p>
+    </div>
+    <!-- Mode 2 : coller le message reçu (WhatsApp…) -->
+    <div id="mode-message" class="cache">
+      <div class="zone-coord">
+        <textarea id="champ-coord" rows="2" dir="ltr" placeholder="34°44,123' N  11°12,456' E"></textarea>
+        <button class="btn-coller" id="coller"><svg class="ico"><use href="#i-coller"/></svg>${t("Coller")}</button>
+      </div>
+      <p class="aide">${t("Degrés-minutes, décimal (34.73538, 11.20760) ou lien Google Maps : tout est accepté.")}</p>
+    </div>
     <div id="apercu-coord"></div>
     <label for="champ-nom-coord">${t("Nom")}</label>
     <input id="champ-nom-coord" placeholder="${t("ex. Coin de Ali")}">
@@ -815,16 +830,33 @@ function ouvrirCoordonnees(texteInitial = "", nomInitial = "") {
       <button class="btn-gros btn-discret" id="garder"><svg class="ico"><use href="#i-point"/></svg>${t("Garder")}</button>
     </div>`);
   const champ = boite.querySelector("#champ-coord"), champNom = boite.querySelector("#champ-nom-coord");
-  let c = null;
+  const champLat = boite.querySelector("#champ-lat"), champLon = boite.querySelector("#champ-lon");
+  let c = null, mode = "chiffres";
+  const chiffresDe = (el) => el.value.replace(/\D/g, "");
+
+  /** Lit l'endroit selon le mode : { c } si complet, { erreur } si impossible, {} si pas encore fini. */
+  function lire() {
+    if (mode === "message") {
+      if (!champ.value.trim()) return {};
+      const r = geo.lireCoordonnees(champ.value);
+      return r ? { c: r } : { erreur: t("Vérifie les chiffres, par exemple :") };
+    }
+    const lat = geo.lireChiffresDM(chiffresDe(champLat)), lon = geo.lireChiffresDM(chiffresDe(champLon));
+    if (Number.isNaN(lat) || Number.isNaN(lon)) return { erreur: t("Les minutes vont de 00 à 59. Exemple :") };
+    if (lat == null || lon == null) return {};
+    return { c: { lat, lon, nom: null } };
+  }
+
   const maj = () => {
-    c = geo.lireCoordonnees(champ.value);
+    const r = lire();
+    c = r.c || null;
     if (c?.nom && !champNom.value) champNom.value = c.nom;
     boite.querySelectorAll("#garder, #aller, #voir").forEach((b) => { b.disabled = !c; });
     const apercu = boite.querySelector("#apercu-coord");
-    if (!champ.value.trim()) { apercu.innerHTML = ""; return; }
+    if (!c && !r.erreur) { apercu.innerHTML = ""; return; }
     if (!c) {
       apercu.innerHTML = `<div class="carte-coord erreur"><div class="cc-haut"><span class="cc-pastille">✕</span>${t("Coordonnées non reconnues")}</div>
-        <div class="cc-sous">${t("Vérifie les chiffres, par exemple :")} <span class="coord-dm">34°44,123' N 11°12,456' E</span></div></div>`;
+        <div class="cc-sous">${r.erreur} <span class="coord-dm">34°44,123' N 11°12,456' E</span></div></div>`;
       return;
     }
     let html = `<div class="carte-coord"><div class="cc-haut"><span class="cc-pastille">✓</span><span class="coord-dm">${geo.formaterDM(c.lat, c.lon)}</span></div>`;
@@ -843,9 +875,39 @@ function ouvrirCoordonnees(texteInitial = "", nomInitial = "") {
     apercu.innerHTML = html + "</div>";
   };
   champ.addEventListener("input", maj);
+
+  // Cases « chiffres seuls » : on garde les chiffres et on réécrit le texte avec ° , ' N/E.
+  // Effacer un symbole (° , ' ou la lettre) efface en fait le dernier chiffre.
+  function brancherCase(el, hemisphere, suivant) {
+    let precedent = "";
+    el.addEventListener("input", () => {
+      let ch = chiffresDe(el);
+      if (el.value.length < precedent.length && ch === precedent.replace(/\D/g, "")) ch = ch.slice(0, -1);
+      ch = ch.slice(0, 8);                                     // 2 degrés + 2 minutes + 4 décimales au plus
+      el.value = precedent = geo.formaterChiffresDM(ch, hemisphere);
+      el.setSelectionRange(el.value.length, el.value.length);  // le curseur reste à la fin
+      if (suivant && ch.length >= 7 && el === document.activeElement) suivant.focus();   // latitude finie → longitude
+      maj();
+    });
+  }
+  brancherCase(champLat, "N", champLon);
+  brancherCase(champLon, "E", null);
+
+  function changerMode(m) {
+    mode = m;
+    boite.querySelectorAll(".mode-coord button").forEach((b) => b.classList.toggle("actif", b.dataset.mode === m));
+    boite.querySelector("#mode-chiffres").classList.toggle("cache", m !== "chiffres");
+    boite.querySelector("#mode-message").classList.toggle("cache", m !== "message");
+    maj();
+  }
+  boite.querySelectorAll(".mode-coord button").forEach((b) => b.addEventListener("click", () => {
+    changerMode(b.dataset.mode);
+    (b.dataset.mode === "chiffres" ? champLat : champ).focus();
+  }));
+
   champ.value = texteInitial;
   champNom.value = nomInitial;
-  maj();
+  changerMode(texteInitial ? "message" : "chiffres");
   const nom = () => champNom.value.trim() || t("Endroit reçu");
   boite.querySelector("#annuler").addEventListener("click", fermerModale);
   // Bouton « Coller » : lit le presse-papiers (Android demande l'autorisation la première fois)
@@ -877,7 +939,7 @@ function ouvrirCoordonnees(texteInitial = "", nomInitial = "") {
     fermerModale(); vibrer(); toast(t`« ${nom()} » enregistré`);
     await rafraichirTout();
   });
-  if (!texteInitial) champ.focus();
+  if (!texteInitial) champLat.focus();   // ouvre directement le clavier numérique
 }
 
 $("#btn-coordonnees").addEventListener("click", () => ouvrirCoordonnees());
