@@ -24,6 +24,7 @@ import { initMeteo, dessinerMeteo, majMeteoAuto, resumeMaintenant, dangerProche 
 import { demarrerTheme, appliquerTheme, lireChoixTheme, ecrireChoixTheme } from "./theme.js";
 import { creerAlerteHautFond, lireReglage, ecrireReglage, preparerSon, sonner } from "./alerte.js";
 import { ouvrir3D } from "./vue3d.js";
+import { listeBalises, creerCoucheBalises, nomBalise, typeBalise, nommerBalise } from "./balises.js";
 import { creerCoucheRochers, enregistrerReponse, reafficherEcartes, libelleNiveau, diametreApprox, lireReponses, idCandidat } from "./rochers.js";
 import { initCarnet, dessinerReleves, dessinerStats, etatSauvegarde, sauvegarder } from "./carnet.js";
 import { chargerGrille, grilleDisponible, profondeurA, auBordDeLEau, dansLaGrille, formaterProfondeur, creerCoucheIsobathes,
@@ -49,6 +50,7 @@ const TYPES_POINT = {
   filet:   { label: cle("Filet posé"), emoji: "🕸️" },
   coin:    { label: cle("Bon coin"), emoji: "🐟" },
   rocher:  { label: cle("Rocher"), emoji: "🪨" },
+  balise:  { label: cle("Balise"), emoji: "🔶" },
   autre:   { label: cle("Autre"), emoji: "📍" },
 };
 // Libellé d'un type de point dans la langue choisie
@@ -177,6 +179,13 @@ async function installerCouches() {
     couche.addTo(carte);
     superposees[t("Noms et côtes")] = couche;
     etat.reperesCarte = reperes;
+    // Balises, bouées et feux : icônes visibles de loin, toucher → fiche
+    etat.balises = listeBalises(noms);
+    if (etat.balises.length) {
+      etat.coucheBalises = creerCoucheBalises(etat.balises, ouvrirFicheBalise);
+      etat.coucheBalises.couche.addTo(carte);
+      superposees[t("Balises et feux")] = etat.coucheBalises.couche;
+    }
   }
   // Rochers repérés par satellite (fichier optionnel : absent = pas de couche)
   const rochers = await chargerJSON("donnees/hjar_possibles.geojson");
@@ -542,6 +551,48 @@ function ouvrirFicheRocher(c) {
     etat.rochers.redessiner();
     fermerModale(); toast(t("Retiré de la carte"));
     dessinerInfoRochers();
+  });
+}
+
+/** Fiche d'une balise (OpenSeaMap) : distance, cap, aller, partager, lui donner son numéro. */
+function ouvrirFicheBalise(b) {
+  let distance = "";
+  if (etat.position) {
+    const d = geo.distanceMetres(etat.position.lat, etat.position.lon, b.lat, b.lon);
+    const cap = geo.capDegres(etat.position.lat, etat.position.lon, b.lat, b.lon);
+    distance = `<div class="carte-coord"><div class="cc-chiffres" style="border-top:0">
+      <div><small>${t("Distance")}</small><b>${geo.formaterDistance(d)}</b></div>
+      <div><small>${t("Cap")}</small><b>${Math.round(cap)}° ${geo.pointCardinal(cap)}</b></div></div></div>`;
+  }
+  const boite = ouvrirModale(`
+    <div class="modale-entete">
+      <span class="bulle bulle-orange">${b.categorie === "phare" ? "✷" : "🔶"}</span>
+      <div><h2>${echapper(nomBalise(b))}</h2>
+        <p class="petit">${typeBalise(b)}${b.couleur ? ` · ${t(b.couleur)}` : ""} · <span class="coord-dm">${geo.formaterDM(b.lat, b.lon)}</span></p></div>
+      <button class="fermer-x" id="fermer" aria-label="${t("Fermer")}">✕</button>
+    </div>
+    ${distance}
+    <label for="champ-nom-balise">${t("Son nom ou son numéro")}</label>
+    <div class="ligne-nom-balise">
+      <input id="champ-nom-balise" placeholder="${t("ex. Balise 5")}" value="${echapper(nomBalise(b) === typeBalise(b) || nomBalise(b) === b.nom ? "" : nomBalise(b))}">
+      <button class="btn-gros btn-discret" id="nommer">${t("OK")}</button>
+    </div>
+    <p class="aide">${t("Source : OpenSeaMap. Le numéro que tu donnes reste dans ton téléphone.")}</p>
+    <div class="actions">
+      <button class="btn-gros btn-discret" id="partager"><svg class="ico"><use href="#i-partage"/></svg>${t("Partager")}</button>
+      <button class="btn-gros btn-principal" id="aller">${t("➜ Aller")}</button>
+    </div>`);
+  boite.querySelector("#fermer").addEventListener("click", fermerModale);
+  boite.querySelector("#nommer").addEventListener("click", () => {
+    nommerBalise(b.id, boite.querySelector("#champ-nom-balise").value.trim());
+    etat.coucheBalises?.rafraichir();
+    fermerModale(); vibrer(); toast(t`« ${nomBalise(b)} » enregistré`);
+    dessinerListePoints();
+  });
+  boite.querySelector("#partager").addEventListener("click", () => partagerEndroit(b.lat, b.lon, nomBalise(b)));
+  boite.querySelector("#aller").addEventListener("click", () => {
+    fermerModale();
+    demarrerNavigation({ nom: nomBalise(b), wps: [{ lat: b.lat, lon: b.lon }], mode: "point" });
   });
 }
 
@@ -1047,7 +1098,7 @@ $("#btn-retour").addEventListener("click", () => {
 // 7. ÉCRANS POINTS, SORTIES, PLUS
 // ----------------------------------------------------------
 
-const FILTRES = { tous: t("Tous"), ...Object.fromEntries(Object.entries(TYPES_POINT).map(([k, tp]) => [k, `${tp.emoji} ${t(tp.label)}`])) };
+const FILTRES = { tous: t("Tous"), balises: `🔶 ${t("Balises")}`, ...Object.fromEntries(Object.entries(TYPES_POINT).map(([k, tp]) => [k, `${tp.emoji} ${t(tp.label)}`])) };
 
 function dessinerFiltres() {
   $("#filtres-points").innerHTML = Object.entries(FILTRES).map(([k, l]) =>
@@ -1057,7 +1108,47 @@ function dessinerFiltres() {
   }));
 }
 
+/** Filtre « Balises » : balises OpenSeaMap + balises ajoutées par le pêcheur, de la plus proche à la plus loin. */
+async function dessinerListeBalises() {
+  const pos = etat.position;
+  const miennes = (await db.lireTout("points")).filter((p) => p.type === "balise");
+  // Le fichier contient aussi les feux de toute la côte (Sousse, Djerba, Lampedusa…) :
+  // la liste ne garde que ceux à moins de 50 km du bateau (ou du centre de Kerkennah sans GPS).
+  const centre = pos || { lat: CENTRE_KERKENNAH[0], lon: CENTRE_KERKENNAH[1] };
+  let lignes = [
+    ...(etat.balises || []).map((b) => {
+      const nom = nomBalise(b), type = typeBalise(b);
+      return { b, nom, sous: nom === type ? "" : type, lat: b.lat, lon: b.lon };
+    }),
+    ...miennes.map((p) => ({ p, nom: p.nom, sous: t("Ajoutée par toi"), lat: p.lat, lon: p.lon })),
+  ];
+  lignes.forEach((l) => { l.d = geo.distanceMetres(centre.lat, centre.lon, l.lat, l.lon); });
+  lignes = lignes.filter((l) => l.d <= 50000).sort((a, b) => a.d - b.d);
+  const ul = $("#liste-points");
+  if (!lignes.length) {
+    ul.innerHTML = `<li class="vide">${t("Aucune balise connue. Ajoute-les avec « Marquer » → Balise.")}</li>`;
+    return;
+  }
+  ul.innerHTML = lignes.map((l, k) => {
+    const ou = pos ? `${geo.formaterDistance(l.d)} ${geo.pointCardinal(geo.capDegres(pos.lat, pos.lon, l.lat, l.lon))}` : "";
+    const sous = [l.sous, ou].filter(Boolean).join(" · ");
+    return `<li data-k="${k}"><span class="pastille">${l.b?.categorie === "phare" ? "✷" : "🔶"}</span>
+      <div class="infos"><div class="titre">${echapper(l.nom)}</div><div class="sous-titre">${sous}</div></div>
+      <button class="btn-gros btn-secondaire" data-aller="${k}">${enArabe ? "⬅" : "➜"}</button></li>`;
+  }).join("");
+  ul.querySelectorAll("li[data-k]").forEach((li) => li.addEventListener("click", (e) => {
+    if (e.target.closest("[data-aller]")) return;
+    const l = lignes[li.dataset.k];
+    l.b ? ouvrirFicheBalise(l.b) : ouvrirFichePoint(l.p.id);
+  }));
+  ul.querySelectorAll("[data-aller]").forEach((bt) => bt.addEventListener("click", () => {
+    const l = lignes[bt.dataset.aller];
+    demarrerNavigation({ nom: l.nom, wps: [{ lat: l.lat, lon: l.lon }], mode: "point" });
+  }));
+}
+
 async function dessinerListePoints() {
+  if (etat.filtrePoints === "balises") return dessinerListeBalises();
   let points = await db.lireTout("points");
   if (etat.filtrePoints !== "tous") points = points.filter((p) => p.type === etat.filtrePoints);
   const pos = etat.position;

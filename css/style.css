@@ -231,6 +231,21 @@ h2 { font-size: 1.1rem; margin: 0 0 8px; color: var(--texte); }
 /* On n'affiche les petits noms qu'en zoomant (sinon tout se chevauche).
    app.js ajoute les classes z11, z12, z13 à la carte selon le zoom. */
 .nom-ilot, .nom-village, .nom-port, .nom-phare, .nom-balise, .nom-marque { display: none; }
+/* Balises et feux (balises.js) : losange visible de loin, nom visible en zoomant */
+/* (pas de position ici : Leaflet place déjà le marqueur en absolu) */
+.balise-ico { position: absolute; left: 3px; top: 3px; width: 12px; height: 12px; transform: rotate(45deg);
+  background: #ff9800; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 1px 4px rgba(0, 0, 0, .5); }
+.balise-carte.verte .balise-ico { background: #2ea043; }
+.balise-carte.rouge .balise-ico { background: #e5383b; }
+.balise-carte.phare .balise-ico { transform: none; border-radius: 50%; background: #ffd600; }
+.balise-carte.marque .balise-ico { background: #9e9e9e; }
+.balise-nom { position: absolute; left: 20px; top: 0; white-space: nowrap; font-size: 12px; font-weight: 800; color: #fff59d;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 6px #000; display: none; pointer-events: none; }
+.z12 .balise-nom { display: block; }
+.balise-carte.sans-nom .balise-nom { display: none; }
+.ligne-nom-balise { display: flex; gap: 8px; }
+.ligne-nom-balise input { flex: 1; }
+.ligne-nom-balise .btn-gros { min-height: 48px; padding: 0 18px; }
 .z11 .nom-ilot { display: block; }
 .z12 .nom-village, .z12 .nom-port { display: block; }
 .z13 .nom-phare, .z13 .nom-balise, .z13 .nom-marque { display: block; }

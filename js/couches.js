@@ -120,6 +120,11 @@ export function creerCoucheNoms(geojson) {
       reperes.push({ nom: p.nom, nom_ar: p.nom_ar || arabeDe.get(p.nom), categorie: p.categorie.slice(5), lignes: f.geometry.coordinates });
     } else {
       const [lon, lat] = f.geometry.coordinates;
+      // Balises et feux : dessinés par balises.js (icône visible de loin) ; on garde le repère
+      if (["balise", "phare", "marque"].includes(p.categorie)) {
+        reperes.push({ nom: p.nom, nom_ar: p.nom_ar, categorie: p.categorie, lat, lon });
+        continue;
+      }
       L.marker([lat, lon], {
         interactive: false,
         keyboard: false,
