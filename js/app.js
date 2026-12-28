@@ -23,7 +23,8 @@ import { Enregistreur } from "./trace.js";
 import { initMeteo, dessinerMeteo, majMeteoAuto, resumeMaintenant, dangerProche } from "./ecran-meteo.js";
 import { demarrerTheme, appliquerTheme, lireChoixTheme, ecrireChoixTheme } from "./theme.js";
 import { creerAlerteHautFond, lireReglage, ecrireReglage, preparerSon, sonner } from "./alerte.js";
-import { creerCoucheRochers, enregistrerReponse, reafficherEcartes, libelleNiveau, diametreApprox } from "./rochers.js";
+import { ouvrir3D } from "./vue3d.js";
+import { creerCoucheRochers, enregistrerReponse, reafficherEcartes, libelleNiveau, diametreApprox, lireReponses, idCandidat } from "./rochers.js";
 import { initCarnet, dessinerReleves, dessinerStats, etatSauvegarde, sauvegarder } from "./carnet.js";
 import { chargerGrille, grilleDisponible, profondeurA, auBordDeLEau, dansLaGrille, formaterProfondeur, creerCoucheIsobathes,
          creerLegendeMetres, creerCoucheSondes, texteProfondeurIci } from "./profondeur.js";
@@ -181,6 +182,7 @@ async function installerCouches() {
   const rochers = await chargerJSON("donnees/hjar_possibles.geojson");
   if (rochers?.features?.length) {
     etat.rochers = creerCoucheRochers(rochers, ouvrirFicheRocher);
+    etat.rochersGeojson = rochers;   // aussi pour la vue 3D
     etat.rochers.couche.addTo(carte);
     superposees[t("Rochers à vérifier (satellite)")] = etat.rochers.couche;
   }
@@ -703,6 +705,27 @@ function suivreTrace(trace, sens) {
     wps, mode: "trace",
   });
 }
+
+// ----------------------------------------------------------
+// VUE 3D (6 × 6 km autour du centre de la carte, voir vue3d.js)
+// ----------------------------------------------------------
+$("#btn-3d").addEventListener("click", async () => {
+  const centre = carte.getCenter();
+  const reponses = lireReponses();
+  const points = await db.lireTout("points");
+  ouvrir3D({
+    centre: { lat: centre.lat, lon: centre.lng },
+    meta: etat.meta,
+    zones: zonesDe(etat.meta),
+    points: points.map((p) => ({ nom: p.nom, emoji: (TYPES_POINT[p.type] || TYPES_POINT.autre).emoji, lat: p.lat, lon: p.lon })),
+    bateau: etat.position ? { lat: etat.position.lat, lon: etat.position.lon, cap: etat.position.cap } : null,
+    // Rochers à vérifier, sauf ceux que le pêcheur a écartés (« Non, rien ici »)
+    rochers: (etat.rochersGeojson?.features || [])
+      .map((f) => ({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], niveau: f.properties.niveau }))
+      .filter((r) => reponses[idCandidat(r.lat, r.lon)] !== "non"),
+    noms: (etat.reperesCarte || []).filter((r) => r.lat != null && ["ile", "ilot", "port"].includes(r.categorie)),
+  });
+});
 
 // ----------------------------------------------------------
 // PARTAGER UN ENDROIT / ALLER À DES COORDONNÉES
