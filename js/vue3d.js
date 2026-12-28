@@ -3,9 +3,9 @@
 // ----------------------------------------------------------
 // Ce que l'on voit :
 //   • le FOND en relief, habillé de l'image satellite de l'app (herbiers, sable, oueds) ;
-//   • l'EAU, qui monte et descend avec la marée prévue (météo déjà téléchargée) ;
-//   • en ROUGE, les endroits où il n'y a pas assez d'eau pour le bateau à l'heure choisie ;
-//   • les points du pêcheur, les rochers à vérifier, le bateau, les noms des îles.
+//   • les points du pêcheur, les rochers à vérifier, le bateau, les noms des îles ;
+//   • en touchant le fond : la profondeur à cet endroit.
+// Volontairement simple : seulement VOIR l'endroit et ses détails (pas de marée, pas de calculs de passage).
 //
 // D'où vient le relief ? Tout est déjà dans le téléphone, rien à télécharger :
 //   1. les profondeurs EMODnet (vraies valeurs en mètres, mais une case tous les ~115 m,
@@ -15,34 +15,22 @@
 //   On « étalonne » 2 avec 1 : pour chaque classe du satellite, on regarde la profondeur
 //   EMODnet habituelle dans la zone (médiane), puis on mélange les deux. Les oueds
 //   apparaissent ainsi en creux, avec des profondeurs plausibles.
-//   C'est une ESTIMATION : pour « est-ce que je passe ? », on garde la plus PRUDENTE
-//   des deux valeurs (la moins profonde).
-//
-// La marée : Open-Meteo donne la hauteur de l'eau par rapport au niveau moyen ; les
-// profondeurs de la carte sont données à la plus basse mer. On compte donc la hauteur
-// au-dessus du plus bas niveau prévu sur la période (estimation prudente).
-// Sans météo téléchargée, l'eau est montrée à marée basse : le cas le plus prudent.
+//   C'est une ESTIMATION : en touchant le fond, on affiche la plus PRUDENTE des deux
+//   valeurs (la moins profonde).
 //
 // three.js (affichage 3D) est chargé seulement à l'ouverture, depuis vendor/three/
 // (gardé dans le téléphone : marche sans internet).
 // ==========================================================
 
-import { t, u, enArabe, nomLieu } from "./langue.js";
+import { t, u, nomLieu } from "./langue.js";
 import * as geo from "./geo.js";
 import { profondeurA, auBordDeLEau, dansLaGrille, grilleDisponible } from "./profondeur.js";
-import { lireMeteo, pointLePlusProche } from "./meteo.js";
 import { echapper, virgule, vibrer } from "./ui.js";
 
 const TAILLE_KM = 6;          // côté de la zone affichée
 const N = 161;                // points du relief par côté (~37 m entre deux points)
 const EXAG = 130;             // relief exagéré ×130 : le fond de Kerkennah est très plat (quelques mètres sur des km)
 const HAUT_TERRE = 0.6;       // la terre est dessinée un peu au-dessus de l'eau (m)
-const CLE_TIRANT = "tirantEau";
-
-export const lireTirant = () => {
-  const v = parseFloat(localStorage.getItem(CLE_TIRANT));
-  return isFinite(v) && v > 0 ? v : 1.0;
-};
 
 let vue = null;   // la vue ouverte (pour la fermer proprement)
 
@@ -173,25 +161,6 @@ function calculerRelief(bornes, mosProf, legende) {
   return { estime, prudent, terre, hauteur, detaille, emod };
 }
 
-/** Marée du point météo le plus proche : hauteur au-dessus du plus bas niveau prévu, par heure. */
-function preparerMaree(centre) {
-  const donnees = lireMeteo();
-  const p = donnees && pointLePlusProche(donnees, centre);
-  if (!p?.maree?.some((v) => v != null)) return null;
-  const valeurs = p.maree.filter((v) => v != null);
-  const plusBas = Math.min(...valeurs);
-  return { heures: p.heures, niveaux: p.maree.map((v) => (v == null ? null : v - plusBas)), max: Math.max(...valeurs) - plusBas };
-}
-function niveauA(maree, ms) {
-  if (!maree) return 0;
-  const h = maree.heures;
-  if (ms <= h[0] || ms >= h[h.length - 1]) return null;
-  let k = h.findIndex((x) => x > ms) - 1;
-  const a = maree.niveaux[k], b = maree.niveaux[k + 1];
-  if (a == null || b == null) return a ?? b;
-  return a + (b - a) * (ms - h[k]) / (h[k + 1] - h[k]);
-}
-
 // =====================================================================
 // OUVRIR LA VUE 3D
 // ctx = { centre:{lat,lon}, meta, zones, points:[{nom,emoji,lat,lon}], bateau:{lat,lon,cap}|null,
@@ -209,17 +178,9 @@ export async function ouvrir3D(ctx) {
       <div class="v3-segments"><button data-vue="biais" class="actif">${t("Biais")}</button><button data-vue="dessus">${t("Dessus")}</button></div>
     </div>
     <div class="v3-info cache" id="v3-info"></div>
-    <div class="v3-bas">
-      <div class="v3-ligne" id="v3-ligne-heure"><span>⏰</span><input id="v3-heure" type="range" dir="ltr"><b id="v3-heure-val"></b></div>
-      <svg id="v3-courbe" viewBox="0 0 300 30" preserveAspectRatio="none" dir="ltr"></svg>
-      <div class="v3-etat" id="v3-etat"></div>
-      <div class="v3-ligne"><span>🚤</span><label for="v3-tirant">${t("Mon bateau s'enfonce de")}</label><input id="v3-tirant" type="range" min="0.4" max="2.5" step="0.1" dir="ltr"><b id="v3-tirant-val"></b></div>
-      <div class="v3-pied">
-        <span><i style="background:#ff3b4a"></i>${t("trop bas pour le bateau")}</span>
-        <span><i style="background:#3aa0ff"></i>${t("assez d'eau")}</span>
-        <button class="v3-puce actif" id="v3-eau">${t("Eau")}</button>
-        <button class="v3-puce actif" id="v3-noms">${t("Noms")}</button>
-      </div>
+    <div class="v3-bas-simple">
+      <span class="v3-aide">${t("Un doigt : tourner · deux doigts : zoomer · toucher le fond : profondeur")}</span>
+      <button class="v3-puce actif" id="v3-noms">${t("Noms")}</button>
     </div>
     <div class="v3-chargement" id="v3-chargement"><div class="v3-roue"></div>${t("Préparation de la vue 3D…")}</div>`;
   document.body.appendChild(racine);
@@ -249,7 +210,6 @@ export async function ouvrir3D(ctx) {
       if (mosFond.trouvees > 0) break;
     }
     const relief = calculerRelief(bornes, mosProf, ctx.meta?.legende_profondeur);
-    const maree = preparerMaree(ctx.centre);
     if (vue?.racine !== racine) return;
 
     // ---- Scène ----
@@ -315,15 +275,6 @@ export async function ouvrir3D(ctx) {
     const fond = new THREE.Mesh(geoFond, matFond);
     scene.add(fond);
 
-    // L'eau : nappe transparente à la hauteur de la marée, rouge là où le bateau ne passe pas
-    const masque = new Uint8Array(N * N * 4);
-    const texMasque = new THREE.DataTexture(masque, N, N, THREE.RGBAFormat);
-    texMasque.magFilter = texMasque.minFilter = THREE.LinearFilter;
-    const geoEau = new THREE.PlaneGeometry(largeurKm, hauteurKm);
-    geoEau.rotateX(-Math.PI / 2);
-    const eau = new THREE.Mesh(geoEau, new THREE.MeshBasicMaterial({ map: texMasque, transparent: true, depthWrite: false }));
-    scene.add(eau);
-
     // ---- Ce qui se trouve dans la mer ----
     const etiquettes = [];
     const coucheEtiquettes = document.createElement("div");
@@ -365,58 +316,6 @@ export async function ouvrir3D(ctx) {
       etiquette(t("⛵ ton bateau"), "bateau", ctx.bateau.lat, ctx.bateau.lon, H(3));
     }
 
-    // ---- Marée, tirant d'eau, zones rouges ----
-    const maintenant = Math.ceil(Date.now() / 900000) * 900000;   // arrondi au quart d'heure
-    const curseur = $v("#v3-heure");
-    curseur.min = 0; curseur.max = 96; curseur.step = 1; curseur.value = 0;   // 24 h par quarts d'heure
-    let tirant = lireTirant();
-    $v("#v3-tirant").value = tirant;
-    const heureChoisie = () => maintenant + curseur.value * 900000;
-    if (!maree) $v("#v3-ligne-heure").classList.add("cache");
-
-    function majEau() {
-      const ms = heureChoisie();
-      const niveau = maree ? niveauA(maree, ms) ?? 0 : 0;
-      eau.position.y = H(niveau) + 0.0005;
-      let rouges = 0, mer = 0;
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-        const i = r * N + c, k = ((N - 1 - r) * N + c) * 4;   // la texture commence par le sud
-        if (relief.terre[i]) { masque[k + 3] = 0; continue; }
-        mer++;
-        if (relief.prudent[i] + niveau < tirant) { masque.set([255, 59, 74, 120], k); rouges++; }
-        else masque.set([58, 160, 255, 38], k);
-      }
-      texMasque.needsUpdate = true;
-      const quand = new Date(ms);
-      $v("#v3-heure-val").textContent = curseur.value == 0 ? t("maintenant") : texteHeure15(quand);
-      $v("#v3-tirant-val").textContent = `${metres(tirant)} ${u("m")}`;
-      const part = mer ? Math.round(100 * rouges / mer) : 0;
-      $v("#v3-etat").innerHTML = maree
-        ? t`Eau à +${metres(niveau)} m au-dessus de la marée basse · <b>${part} %</b> de la zone trop basse pour ton bateau`
-        : t`Sans météo téléchargée : eau montrée à marée basse (le plus prudent) · <b>${part} %</b> trop bas`;
-      dessinerCourbe(ms);
-    }
-    const texteHeure15 = (d) => (enArabe ? `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`
-      : `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`);
-    function dessinerCourbe(ms) {
-      const svg = $v("#v3-courbe");
-      if (!maree) { svg.innerHTML = ""; return; }
-      const max = Math.max(0.3, maree.max), pts = [];
-      for (let q = 0; q <= 96; q += 2) {
-        const v = niveauA(maree, maintenant + q * 900000);
-        if (v != null) pts.push(`${(q / 96 * 300).toFixed(1)},${(27 - v / max * 24).toFixed(1)}`);
-      }
-      const x = curseur.value / 96 * 300, v = niveauA(maree, ms) ?? 0;
-      svg.innerHTML = `<polyline points="${pts.join(" ")}" fill="none" stroke="#4aa8ff" stroke-width="2"/>` +
-        `<line x1="${x}" x2="${x}" y1="0" y2="30" stroke="#ffd23f" stroke-width="1.5"/><circle cx="${x}" cy="${27 - v / max * 24}" r="4" fill="#ffd23f"/>`;
-    }
-    curseur.addEventListener("input", majEau);
-    $v("#v3-tirant").addEventListener("input", (e) => {
-      tirant = +e.target.value;
-      try { localStorage.setItem(CLE_TIRANT, String(tirant)); } catch { /* rien */ }
-      majEau();
-    });
-    $v("#v3-eau").addEventListener("click", (e) => { eau.visible = !eau.visible; e.currentTarget.classList.toggle("actif", eau.visible); });
     let nomsVisibles = true;
     $v("#v3-noms").addEventListener("click", (e) => { nomsVisibles = !nomsVisibles; e.currentTarget.classList.toggle("actif", nomsVisibles); });
 
@@ -446,11 +345,8 @@ export async function ouvrir3D(ctx) {
       if (i < 0) return;
       if (relief.terre[i]) info.innerHTML = `<b>${t("Terre")}</b>`;
       else {
-        const p = relief.prudent[i], niveau = maree ? niveauA(maree, heureChoisie()) ?? 0 : 0, dispo = p + niveau;
         const estime = !isNaN(relief.emod[i]) && Math.abs(relief.estime[i] - relief.emod[i]) > 0.1;
-        info.innerHTML = `${t`Fond ≈ ${metres(p)} m à marée basse`}${estime ? ` <small>(${t("estimé")})</small>` : ""}<br>` +
-          `${curseur.value == 0 ? t`Maintenant : <b>${metres(dispo)} m d'eau</b>` : t`À ${$v("#v3-heure-val").textContent} : <b>${metres(dispo)} m d'eau</b>`} · ` +
-          (dispo >= tirant ? `<span class="v3-ok">✓ ${t("ton bateau passe")}</span>` : `<span class="v3-non">✕ ${t("trop bas pour ton bateau")}</span>`);
+        info.innerHTML = `${t`Fond ≈ <b>${metres(relief.prudent[i])} m</b> à marée basse`}${estime ? ` <small>(${t("estimé")})</small>` : ""}`;
       }
       info.classList.remove("cache");
       vibrer(15);
@@ -463,17 +359,14 @@ export async function ouvrir3D(ctx) {
     vue.nettoyer = () => {
       removeEventListener("resize", surTaille);
       scene.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
-      texMasque.dispose(); controles.dispose(); rendu.dispose();
+      controles.dispose(); rendu.dispose();
     };
     const vecteur = new THREE.Vector3();
     const horloge = new THREE.Clock();
     (function boucle() {
       if (!vue || vue.racine !== racine) return;
       vue.anim = requestAnimationFrame(boucle);
-      if (bateau) {
-        const niv = maree ? niveauA(maree, heureChoisie()) ?? 0 : 0;
-        bateau.position.set(versX(ctx.bateau.lon), H(niv) + 0.03 + Math.sin(horloge.getElapsedTime() * 2) * 0.004, versZ(ctx.bateau.lat));
-      }
+      if (bateau) bateau.position.set(versX(ctx.bateau.lon), 0.03 + Math.sin(horloge.getElapsedTime() * 2) * 0.004, versZ(ctx.bateau.lat));
       controles.update();
       rendu.render(scene, camera);
       for (const e of etiquettes) {
@@ -485,7 +378,6 @@ export async function ouvrir3D(ctx) {
     })();
 
     // ---- Prêt ----
-    majEau();
     placerCamera("biais");
     const source = !mosFond?.trouvees ? t("sans image satellite (carte pas téléchargée)")
       : relief.detaille ? t("relief affiné par le satellite") : t("relief EMODnet");
