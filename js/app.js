@@ -618,6 +618,7 @@ function demarrerNavigation(nav) {
   }
   $("#panneau-nav").classList.remove("cache");
   $("#nav-nom").textContent = nav.nom;
+  $("#nav-garder").classList.toggle("cache", !(nav.versCible && etat.cible && !etat.cible.gardee));
   ligneNav.addTo(carte);
   afficherEcran("ecran-carte");
   activerBoussole();
@@ -629,9 +630,16 @@ function demarrerNavigation(nav) {
   carte.fitBounds(limites, { padding: [70, 70], maxZoom: 15 });
 }
 
-function arreterNavigation() {
+async function arreterNavigation() {
+  // Endroit reçu jamais enregistré : on demande avant qu'il disparaisse de la carte
+  if (etat.nav?.versCible && etat.cible && !etat.cible.gardee &&
+      await proposerGarder(t`« ${etat.cible.nom} » n'est pas dans tes points : il disparaîtra de la carte.`, t("Ne pas garder"))) {
+    await garderCible();
+  }
   etat.nav = null;
+  etat.cible = null;
   coucheCible.clearLayers();
+  $("#nav-garder").classList.add("cache");
   $("#panneau-nav").classList.add("cache");
   carte.removeLayer(ligneNav);
   if (!enregistreur.actif) garderEcranAllume(false);
@@ -737,7 +745,43 @@ $("#btn-3d").addEventListener("click", async () => {
 
 const coucheCible = L.layerGroup().addTo(carte);
 
+// Endroit reçu affiché sur la carte : { lat, lon, nom, gardee }. Tant qu'il n'est pas gardé,
+// l'app propose de l'enregistrer (bouton « Garder » pendant le trajet, toucher l'épingle, ou à l'arrêt).
+etat.cible = null;
+
+async function garderCible() {
+  const c = etat.cible;
+  if (!c || c.gardee) return;
+  await db.enregistrer("points", {
+    id: db.nouvelId(), type: "autre", nom: c.nom, note: t("Reçu par coordonnées"),
+    lat: c.lat, lon: c.lon, precision_m: null, origine: "partage", creeLe: new Date().toISOString(), statut: null,
+  });
+  c.gardee = true;
+  $("#nav-garder").classList.add("cache");
+  vibrer(); toast(t`« ${c.nom} » enregistré`);
+  await rafraichirTout();
+}
+$("#nav-garder").addEventListener("click", garderCible);
+
+/** Petite fenêtre « Garder cet endroit ? » ; résout true / false. */
+function proposerGarder(message, texteNon) {
+  return new Promise((resoudre) => {
+    const boite = ouvrirModale(`
+      <div class="modale-entete">
+        <span class="bulle bulle-vert"><svg class="ico"><use href="#i-point"/></svg></span>
+        <div><h2>${t("Garder cet endroit ?")}</h2><p class="petit">${message}</p></div>
+      </div>
+      <div class="actions">
+        <button class="btn-gros btn-discret" id="non">${texteNon}</button>
+        <button class="btn-gros btn-vert" id="oui">${t("💾 Garder")}</button>
+      </div>`);
+    boite.querySelector("#oui").addEventListener("click", () => { fermerModale(); resoudre(true); });
+    boite.querySelector("#non").addEventListener("click", () => { fermerModale(); resoudre(false); });
+  });
+}
+
 function montrerCible(c) {
+  etat.cible = { lat: c.lat, lon: c.lon, nom: c.nom, gardee: !!c.gardee };
   coucheCible.clearLayers();
   const epingle = `<span class="anneau"></span><svg width="34" height="44" viewBox="0 0 34 44">
     <path d="M17 43C17 43 2 27 2 16.5A15 15 0 0 1 32 16.5C32 27 17 43 17 43Z" fill="#ff3d57" stroke="#fff" stroke-width="2.5"/>
@@ -746,6 +790,10 @@ function montrerCible(c) {
     zIndexOffset: 900,
     icon: L.divIcon({ className: "cible-partage", html: epingle, iconSize: [34, 44], iconAnchor: [17, 44] }),
   }).bindTooltip(echapper(c.nom), { permanent: true, direction: "right", offset: [14, -26], className: "etiquette-point etiquette-importante" })
+    .on("click", async () => {
+      if (etat.cible && !etat.cible.gardee &&
+          await proposerGarder(t`« ${etat.cible.nom} » n'est pas encore dans tes points.`, t("Plus tard"))) garderCible();
+    })
     .addTo(coucheCible);
 }
 
@@ -929,15 +977,12 @@ function ouvrirCoordonnees(texteInitial = "", nomInitial = "") {
   boite.querySelector("#aller").addEventListener("click", () => {
     const cible = { ...c, nom: nom() };
     fermerModale(); montrerCible(cible);
-    demarrerNavigation({ nom: cible.nom, wps: [{ lat: cible.lat, lon: cible.lon }], mode: "point" });
+    demarrerNavigation({ nom: cible.nom, wps: [{ lat: cible.lat, lon: cible.lon }], mode: "point", versCible: true });
   });
   boite.querySelector("#garder").addEventListener("click", async () => {
-    await db.enregistrer("points", {
-      id: db.nouvelId(), type: "autre", nom: nom(), note: t("Reçu par coordonnées"),
-      lat: c.lat, lon: c.lon, precision_m: null, origine: "partage", creeLe: new Date().toISOString(), statut: null,
-    });
-    fermerModale(); vibrer(); toast(t`« ${nom()} » enregistré`);
-    await rafraichirTout();
+    fermerModale();
+    etat.cible = { lat: c.lat, lon: c.lon, nom: nom(), gardee: false };
+    await garderCible();
   });
   if (!texteInitial) champLat.focus();   // ouvre directement le clavier numérique
 }

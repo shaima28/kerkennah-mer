@@ -415,6 +415,12 @@ export const AR = {
   "Endroit reçu": "مكان مُستلَم",
   "Reçu par coordonnées": "وصل بالإحداثيات",
   "Ma position ({0})": "موقعي ({0})",
+  "Garder cet endroit": "احفظ هذا المكان",
+  "Garder cet endroit ?": "تحفظ هذا المكان؟",
+  "💾 Garder": "💾 احفظه",
+  "« {0} » n'est pas encore dans tes points.": "«{0}» ليس بعد في نقاطك.",
+  "« {0} » n'est pas dans tes points : il disparaîtra de la carte.": "«{0}» ليس في نقاطك: سيختفي من الخريطة.",
+  "Ne pas garder": "لا تحفظ",
 
   // ---------------- Vue 3D ----------------
   "Vue 3D": "عرض ثلاثي الأبعاد",

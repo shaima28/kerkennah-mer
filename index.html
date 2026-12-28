@@ -60,7 +60,11 @@
           <div id="nav-distance">—</div>
           <div id="nav-cap">—</div>
         </div>
-        <button id="nav-arreter" class="btn-petit" title="Arrêter">✕</button>
+        <div class="nav-boutons">
+          <button id="nav-arreter" class="btn-petit" title="Arrêter">✕</button>
+          <!-- Endroit reçu par coordonnées, pas encore enregistré : on peut le garder pendant le trajet -->
+          <button id="nav-garder" class="nav-garder cache" title="Garder cet endroit"><svg class="ico"><use href="#i-point"/></svg><span>Garder</span></button>
+        </div>
       </div>
 
       <!-- Pastille météo (si une prévision est enregistrée) : toucher → onglet Météo -->
